@@ -1,21 +1,21 @@
 # Decisiones técnicas
 
-## React + Vite + JavaScript
+## Migración de React a vanilla JavaScript
 
-Se eligió React con Vite y JSX para entregar una base rápida y fácil de mantener en el plazo académico disponible. Se evitó TypeScript y se conservaron HTML, CSS y JavaScript como tecnologías fundamentales.
+Se eliminó React, React DOM, React Router, Lucide React y JSX para cumplir el requisito académico de demostrar HTML5, CSS3 y JavaScript nativo. La migración conserva las funciones de negocio y la identidad visual, pero reemplaza componentes y hooks por renderizadores DOM y un store pequeño.
 
-## CSS convencional
+## Vite y ES Modules
 
-La identidad índigo vive en variables CSS para permitir ajustes posteriores sin depender de una biblioteca visual. Los componentes comparten clases pequeñas y estados de foco, hover, deshabilitado y vacío.
+Vite se mantiene como servidor y empaquetador. Las páginas se cargan como módulos ES y se organizan por responsabilidades; no se agregó un framework ni un sistema de componentes externo.
 
-## Estado y persistencia
+## Navegación hash
 
-El contexto de aplicación contiene el estado de demo y `src/services/repository.js` encapsula `localStorage`. No se introdujo un backend ni Supabase. La estructura de datos mantiene recetas y movimientos independientes para preparar una futura integración.
+Hash routing ofrece navegación interna, historial y enlaces normales sin backend. Es suficiente para esta fase y evita introducir una dependencia de routing.
+
+## Persistencia temporal
+
+El repositorio de `localStorage` permanece aislado. La interfaz puede restaurar los datos demo, pero la persistencia no es segura ni multiusuario.
 
 ## Política de consumo
 
-El inventario se descuenta al confirmar una orden, una sola vez. Enviar a cocina, marcar como listo o cerrar no genera otra salida. Las cancelaciones y devoluciones quedan documentadas como trabajo posterior porque requieren reglas de auditoría y autorización.
-
-## Navegación demostrativa
-
-El selector de vista permite revisar los módulos visibles para Administrador, Cajero y Cocina, pero no implementa autenticación ni autorización real.
+El inventario se descuenta al confirmar una orden, una sola vez. Enviar a cocina, marcar como listo o cerrar no genera otra salida. Las cancelaciones y devoluciones quedan para una fase con reglas de auditoría.

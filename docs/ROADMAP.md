@@ -7,12 +7,12 @@
 - Persistir sucursal, usuarios, órdenes, recetas y movimientos en servidor.
 - Diseñar cancelaciones, devoluciones y auditoría de inventario.
 
-## Evolución operativa
+## Calidad y operación
 
-- Validar cantidades y unidades con reglas de negocio desde el servidor.
-- Agregar impresión o ticket digital si el flujo del restaurante lo requiere.
-- Añadir proveedores y compras sólo después de validar el alcance financiero.
-- Incorporar pruebas de interacción de navegador para los flujos completos.
+- Añadir pruebas de navegador para los flujos completos cuando exista una herramienta browser disponible.
+- Validar cantidades y unidades desde el servidor.
+- Agregar impresión o ticket digital si el restaurante lo requiere.
+- Incorporar proveedores sólo después de validar el alcance.
 
 ## Fuera de alcance inmediato
 

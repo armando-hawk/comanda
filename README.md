@@ -1,6 +1,6 @@
 # Comanda · Gestión de restaurante
 
-Prototipo frontend navegable para administrar las operaciones de un restaurante pequeño. La interfaz está en español y está construido con React, Vite, React Router y Lucide React.
+Aplicación frontend académica para administrar las operaciones de un restaurante pequeño usando HTML5, CSS3, JavaScript vanilla con ES Modules, Vite y Vitest. La interfaz está completamente en español y no utiliza React ni un framework de componentes.
 
 ## Requisitos
 
@@ -14,12 +14,10 @@ npm install
 npm run dev
 ```
 
-Después abre la URL local que muestre Vite (normalmente `http://localhost:5173`).
-
-Otros comandos disponibles:
+Abre la URL local que muestre Vite, normalmente `http://localhost:5173`.
 
 ```bash
-npm test       # pruebas del motor de conversiones y consumo
+npm test       # pruebas del motor y flujos del store
 npm run build  # compilación de producción
 ```
 
@@ -33,14 +31,28 @@ npm run build  # compilación de producción
 6. Cambia el estado a listo, registra un pago simulado y cierra la orden.
 7. Consulta los movimientos generados en **Inventario**.
 
-La confirmación usa los datos de receta para agrupar consumos repetidos. Las unidades compatibles se convierten dentro de su grupo: kg/g, L/ml y pieza. No se convierten unidades incompatibles.
+La aplicación usa navegación hash (`#/caja`, `#/cocina`, etc.) para cambiar de módulo sin recargar. El navegador conserva historial, back/forward y una ruta desconocida vuelve al dashboard.
 
-## Persistencia temporal
+## Arquitectura vanilla
 
-Los cambios se almacenan detrás de `src/services/repository.js` usando `localStorage` para facilitar las pruebas. Esto no es persistencia segura, no sincroniza usuarios y no sustituye una API o base de datos. La vista de Administración permite restaurar los datos iniciales.
+- `src/main.js`: punto de entrada y renderizado de la shell.
+- `src/app/router.js`: navegación hash y títulos de página.
+- `src/app/store.js`: estado centralizado y acciones explícitas.
+- `src/components/`: layout, modal y controles visuales reutilizables.
+- `src/pages/`: renderizadores DOM por módulo.
+- `src/services/repository.js`: única capa que conoce `localStorage`.
+- `src/utils/`: conversiones, consumo, inventario y formato, sin dependencias de UI.
+- `src/mocks/`: datos iniciales de demostración.
+- `src/styles/`: variables CSS, responsive layout y estados visuales.
 
-## Alcance y limitaciones
+Los renderizadores usan `document.createElement`, `textContent`, listeners explícitos y SVG nativo para iconos. Los datos introducidos por el usuario no se interpolan como HTML.
 
-Esta fase no incluye backend, Supabase, autenticación, permisos reales, pagos reales, facturación, proveedores avanzados, múltiples sucursales, PWA ni modo offline. La selección de perfil en la cabecera sólo cambia la navegación demostrativa.
+## Persistencia y política de inventario
 
-La política actual descuenta inventario una sola vez al confirmar la orden; los cambios posteriores de estado no vuelven a descontar. En una fase posterior, una cancelación debería crear un movimiento de devolución controlado y conservar una bitácora de auditoría.
+Los cambios se almacenan detrás de `src/services/repository.js` usando `localStorage`. Esto no es persistencia segura, no sincroniza usuarios y no sustituye una API o base de datos. Administración permite restaurar los datos iniciales.
+
+La confirmación de una orden calcula y agrupa los ingredientes de su receta, valida existencias y crea movimientos de salida una sola vez. Las unidades compatibles son kg/g, L/ml y pieza; no se convierten masa y volumen. Cocina sólo cambia estados. Cancelaciones y devoluciones requieren una política de auditoría para una fase posterior.
+
+## Alcance
+
+No incluye backend, Supabase, autenticación real, permisos reales, pagos reales, facturación, proveedores avanzados, múltiples sucursales, PWA ni modo offline.

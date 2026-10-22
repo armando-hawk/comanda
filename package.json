@@ -9,12 +9,6 @@
     "test": "vitest run",
     "preview": "vite preview"
   },
-  "dependencies": {
-    "lucide-react": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "react-router-dom": "latest"
-  },
   "devDependencies": {
     "vite": "latest",
     "vitest": "latest"

@@ -4,20 +4,14 @@ export function loadData(fallback) {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY)
     return stored ? JSON.parse(stored) : structuredClone(fallback)
-  } catch {
-    return structuredClone(fallback)
-  }
+  } catch { return structuredClone(fallback) }
 }
 
 export function saveData(data) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-  } catch {
-    // La app sigue siendo funcional aunque el navegador no permita almacenamiento.
-  }
+  try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) } catch { /* almacenamiento opcional */ }
 }
 
 export function clearData(fallback) {
-  try { window.localStorage.removeItem(STORAGE_KEY) } catch { /* no-op */ }
+  try { window.localStorage.removeItem(STORAGE_KEY) } catch { /* almacenamiento opcional */ }
   return structuredClone(fallback)
 }
