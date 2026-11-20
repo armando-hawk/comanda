@@ -1,8 +1,8 @@
 # Decisiones técnicas
 
-## Migración de React a vanilla JavaScript
+## Migración controlada a React
 
-Se eliminó React, React DOM, React Router, Lucide React y JSX para cumplir el requisito académico de demostrar HTML5, CSS3 y JavaScript nativo. La migración conserva las funciones de negocio y la identidad visual, pero reemplaza componentes y hooks por renderizadores DOM y un store pequeño.
+La interfaz se migró a React, React DOM y React Router con `HashRouter`, manteniendo Vite, Express, SQLite, la hoja CSS indigo y los servicios de negocio existentes. La migración elimina el runtime vanilla activo y conserva el adaptador API sólo como frontera de datos para React.
 
 ## Vite y ES Modules
 
@@ -10,11 +10,11 @@ Vite se mantiene como servidor y empaquetador. Las páginas se cargan como módu
 
 ## Navegación hash
 
-Hash routing ofrece navegación interna, historial y enlaces normales sin backend. Es suficiente para esta fase y evita introducir una dependencia de routing.
+`HashRouter` ofrece navegación interna, historial y enlaces normales sin configuración adicional del servidor. Es suficiente para esta fase y evita cambios en Express.
 
 ## Persistencia temporal
 
-El repositorio de `localStorage` permanece aislado. La interfaz puede restaurar los datos demo, pero la persistencia no es segura ni multiusuario.
+No se usa LocalStorage para datos operativos. La sesión, usuarios, pedidos, inventario, recetas, turnos y configuración permanecen en la API Express y SQLite.
 
 ## Política de consumo
 

@@ -1,6 +1,7 @@
 import { convertUnit } from './conversions'
 
 export function getStockByItem(items, movements = []) {
+  if (items.some((item) => typeof item.stock === 'number')) return Object.fromEntries(items.map((item) => [item.id, item.stock]))
   const stock = Object.fromEntries(items.map((item) => [item.id, item.stock]))
   movements.forEach((movement) => {
     if (!(movement.itemId in stock)) return

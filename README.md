@@ -1,6 +1,6 @@
 # Comanda · Gestión de restaurante
 
-Aplicación de gestión operativa para un restaurante pequeño usando HTML5, CSS3, JavaScript vanilla con ES Modules, Vite, Express y SQLite. La interfaz está completamente en español y no utiliza React ni un framework de componentes.
+Aplicación de gestión operativa para un restaurante pequeño usando React con JSX, Vite, Express y SQLite. La interfaz está completamente en español, mantiene el sistema visual indigo existente y consume la API autenticada del servidor.
 
 ## Requisitos
 
@@ -38,22 +38,23 @@ npm run build  # compilación de producción
 6. Cambia el estado a listo, registra un pago simulado y cierra la orden.
 7. Consulta los movimientos generados en **Inventario**.
 
-La aplicación usa navegación hash (`#/caja`, `#/cocina`, etc.) para cambiar de módulo sin recargar. El navegador conserva historial, back/forward y una ruta desconocida vuelve al dashboard.
+La aplicación usa React Router con `HashRouter` (`#/caja`, `#/cocina`, etc.) para cambiar de módulo sin recargar. El navegador conserva historial, back/forward y una ruta desconocida vuelve al dashboard.
 
 ## Arquitectura
 
-- `src/main.js`: punto de entrada y renderizado de la shell.
-- `src/app/router.js`: navegación hash y títulos de página.
-- `src/app/apiStore.js`: estado autenticado, carga de datos y acciones contra la API.
-- `src/components/`: layout, modal y controles visuales reutilizables.
-- `src/pages/`: renderizadores DOM por módulo.
+- `src/main.jsx`: punto de entrada React y montaje de `HashRouter`.
+- `src/app/App.jsx`: rutas protegidas por rol y composición de módulos.
+- `src/app/AppContext.jsx`: sesión, datos operativos y acciones disponibles para React.
+- `src/app/apiStore.js`: adaptador API autenticado que normaliza respuestas para el contexto React.
+- `src/components/`: shell, modal, iconos y controles visuales reutilizables.
+- `src/pages/`: páginas React por módulo.
 - `src/services/api.js`: cliente frontend de la API Express.
 - `server/`: API, sesiones, autorización, servicios de negocio, migraciones y seed explícito.
 - `server/db/`: SQLite, esquema versionado y acceso a datos.
 - `src/utils/`: conversiones, consumo, inventario y formato, sin dependencias de UI.
 - `src/styles/`: variables CSS, responsive layout y estados visuales.
 
-Los renderizadores usan `document.createElement`, `textContent`, listeners explícitos y SVG nativo para iconos. Los datos introducidos por el usuario no se interpolan como HTML.
+Las páginas usan JSX controlado, formularios accesibles y componentes compartidos. Los iconos se mantienen como rutas SVG estáticas; no se descargan recursos externos ni se usa `innerHTML` con datos del usuario.
 
 ## Persistencia y política de inventario
 
@@ -63,7 +64,7 @@ La confirmación de una orden calcula y agrupa los ingredientes de su receta, va
 
 ## Estado de migración
 
-La API SQLite, autenticación, autorización y servicios transaccionales están implementados y probados. Todas las pantallas operativas consumen `apiStore`; LocalStorage no contiene usuarios, pedidos, inventario, recetas, turnos ni configuración.
+La API SQLite, autenticación, autorización y servicios transaccionales están implementados y probados. Todas las pantallas operativas consumen el contexto React conectado al adaptador API; LocalStorage no contiene usuarios, pedidos, inventario, recetas, turnos ni configuración.
 
 ## Alcance
 
