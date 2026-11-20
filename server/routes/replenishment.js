@@ -1,0 +1,13 @@
+import crypto from 'node:crypto'
+import { Router } from 'express'
+import { requireCsrf, requireRole } from '../auth/middleware.js'
+import { AppError } from '../errors.js'
+import { validateQuantity } from '../services/units.js'
+
+export function createReplenishmentRouter(database) {
+  const router = Router()
+  router.get('/', requireRole('administrador', 'cajero'), (request, response) => { const query = request.session.user.role === 'administrador' ? 'SELECT replenishment_requests.*, inventory_items.name AS item_name FROM replenishment_requests JOIN inventory_items ON inventory_items.id = replenishment_requests.item_id ORDER BY replenishment_requests.created_at DESC' : 'SELECT replenishment_requests.*, inventory_items.name AS item_name FROM replenishment_requests JOIN inventory_items ON inventory_items.id = replenishment_requests.item_id WHERE requested_by = ? ORDER BY replenishment_requests.created_at DESC'; const requests = request.session.user.role === 'administrador' ? database.prepare(query).all() : database.prepare(query).all(request.session.user.id); response.json({ requests }) })
+  router.post('/', requireRole('cajero'), requireCsrf, (request, response, next) => { try { const { itemId, quantity, reason = '' } = request.body || {}; const item = database.prepare('SELECT id, quantity_precision AS quantityPrecision, base_unit AS baseUnit FROM inventory_items WHERE id = ?').get(itemId); if (!item || !validateQuantity(quantity, item.baseUnit, item.quantityPrecision)) throw new AppError(400, 'Artículo o cantidad inválida.', 'VALIDATION_ERROR'); const id = crypto.randomUUID(); const timestamp = new Date().toISOString(); database.prepare('INSERT INTO replenishment_requests (id, item_id, requested_by, quantity, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, itemId, request.session.user.id, quantity, reason.trim(), timestamp, timestamp); response.status(201).json({ request: { id, itemId, quantity, status: 'pendiente' } }) } catch (error) { next(error) } })
+  router.post('/:id/review', requireRole('administrador'), requireCsrf, (request, response, next) => { try { const status = request.body?.status; if (!['aprobada', 'rechazada', 'atendida'].includes(status)) throw new AppError(400, 'Estado de solicitud inválido.', 'VALIDATION_ERROR'); const result = database.prepare('UPDATE replenishment_requests SET status = ?, reviewed_by = ?, updated_at = ? WHERE id = ? AND status = ?').run(status, request.session.user.id, new Date().toISOString(), request.params.id, 'pendiente'); if (!result.changes) throw new AppError(404, 'No se encontró la solicitud pendiente.', 'NOT_FOUND'); response.json({ ok: true }) } catch (error) { next(error) } })
+  return router
+}

@@ -1,0 +1,31 @@
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True)
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.goto('http://127.0.0.1:5173/#/')
+    page.wait_for_load_state('networkidle')
+    assert page.get_by_text('Vista rápida').is_visible()
+    assert page.get_by_role('link', name='Pedidos del día: 2').get_attribute('href') == '#/caja'
+    page.get_by_role('link', name='Stock por revisar: 1').click()
+    page.wait_for_timeout(100)
+    assert page.url.endswith('/#/inventario')
+    page.get_by_role('link', name='Administración').click()
+    page.wait_for_timeout(100)
+    assert page.get_by_text('Próximas capacidades').is_visible()
+    page.get_by_role('link', name='Ver acceso').click()
+    page.wait_for_timeout(100)
+    assert page.get_by_text('Esta pantalla es un prototipo visual.').is_visible()
+    page.get_by_role('link', name='Caja y pedidos').click()
+    page.wait_for_timeout(100)
+    assert page.get_by_text('Turno cerrado').is_visible()
+    page.get_by_role('button', name='Iniciar turno').click()
+    page.wait_for_timeout(100)
+    assert page.get_by_text('Turno abierto desde').is_visible()
+    page.get_by_role('button', name='Colapsar navegación').click()
+    assert page.locator('.sidebar.sidebar-collapsed').count() == 1
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.reload()
+    page.wait_for_load_state('networkidle')
+    assert page.locator('.mobile-menu').is_visible()
+    browser.close()

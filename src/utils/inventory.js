@@ -35,3 +35,14 @@ export function getLowStockItems(items, movements) {
   const stock = getStockByItem(items, movements)
   return items.filter((item) => stock[item.id] <= item.minStock).map((item) => ({ ...item, currentStock: stock[item.id] }))
 }
+
+export function getStockStatus(current, minimum) {
+  if (current < 0) return 'inconsistente'
+  if (current === 0) return 'agotado'
+  if (current <= minimum) return 'reponer'
+  return 'normal'
+}
+
+export function getInventoryStatus(item, currentStock) {
+  return { ...item, currentStock, status: getStockStatus(currentStock, item.minStock ?? 0) }
+}

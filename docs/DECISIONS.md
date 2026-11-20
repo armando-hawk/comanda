@@ -19,3 +19,10 @@ El repositorio de `localStorage` permanece aislado. La interfaz puede restaurar 
 ## Política de consumo
 
 El inventario se descuenta al confirmar una orden, una sola vez. Enviar a cocina, marcar como listo o cerrar no genera otra salida. Las cancelaciones y devoluciones quedan para una fase con reglas de auditoría.
+# Persistencia SQLite y autenticación
+
+SQLite es la base definida para esta fase. Las migraciones son idempotentes y el seed sólo se ejecuta mediante un comando explícito. El archivo de runtime y las credenciales quedan fuera de Git.
+
+La autenticación usa hashes bcrypt, sesiones server-side persistidas en SQLite, cookies HttpOnly/SameSite y autorización por rol en cada ruta protegida. La pantalla de acceso no guarda credenciales en LocalStorage.
+
+Los descuentos se almacenan en la orden para mostrar el total de caja, pero no participan en el cálculo de consumo de recetas.

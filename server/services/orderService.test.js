@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { openDatabase } from '../db/connection.js'
+import { migrateDatabase } from '../db/migrate.js'
+import { AppError } from '../errors.js'
+import { confirmOrder, createOrder, registerPayment, closeOrder } from './orderService.js'
+import { transitionOrder } from './kitchenService.js'
+
+function fixture() {
+  const database = openDatabase(':memory:'); migrateDatabase(database)
+  const now = new Date().toISOString()
+  database.prepare('INSERT INTO roles (id, name) VALUES (?, ?)').run('cajero', 'Cajero')
+  database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('cashier', 'Cajero', 'cash@test.local', 'hash', 'cajero', now, now)
+  database.prepare('INSERT INTO restaurant_settings (id, payment_policy, kitchen_capacity, banner, updated_at) VALUES (1, ?, ?, ?, ?)').run('after_preparation', 1, 'turno', now)
+  database.prepare('INSERT INTO categories (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('cat', 'Principales', now, now)
+  database.prepare('INSERT INTO products (id, category_id, name, price_minor, available, description, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('prod', 'cat', 'Producto', 1000, 1, '', now)
+  database.prepare('INSERT INTO inventory_items (id, name, type, base_unit, minimum_stock, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('item', 'Harina', 'Ingrediente', 'g', 0, now, now)
+  database.prepare('INSERT INTO inventory_movements (id, item_id, type, quantity, unit, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('movement', 'item', 'entrada', 100, 'g', 'Inicial', now)
+  database.prepare('INSERT INTO recipes (id, product_id, instructions, updated_at) VALUES (?, ?, ?, ?)').run('recipe', 'prod', '', now)
+  database.prepare('INSERT INTO recipe_ingredients (recipe_id, item_id, quantity, unit) VALUES (?, ?, ?, ?)').run('recipe', 'item', 80, 'g')
+  database.prepare('INSERT INTO shifts (id, cashier_id, authorized_by, status, starts_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('shift', 'cashier', 'cashier', 'activo', now, now, now)
+  return database
+}
+
+describe('ordenes e inventario atómico', () => {
+  let database
+  afterEach(() => database?.close())
+  it('confirma una orden una sola vez y nunca permite stock negativo', () => {
+    database = fixture()
+    const user = { id: 'cashier', role: 'cajero' }
+    const order = createOrder(database, { items: [{ productId: 'prod', quantity: 1 }], discountMinor: 100 }, user)
+    expect(order.totalMinor).toBe(900)
+    expect(confirmOrder(database, order.id, user).alreadyConfirmed).toBe(false)
+    expect(confirmOrder(database, order.id, user).alreadyConfirmed).toBe(true)
+    expect(database.prepare("SELECT SUM(quantity) AS quantity FROM inventory_movements WHERE type = 'salida'").get().quantity).toBe(80)
+  })
+
+  it('rechaza sin crear una salida si no hay stock suficiente', () => {
+    database = fixture(); database.prepare("UPDATE inventory_movements SET quantity = 20 WHERE type = 'entrada'").run()
+    const user = { id: 'cashier', role: 'cajero' }
+    expect(() => createOrder(database, { items: [{ productId: 'prod', quantity: 1 }] }, user)).toThrow(AppError)
+    expect(database.prepare('SELECT COUNT(*) AS count FROM orders').get().count).toBe(0)
+    expect(database.prepare("SELECT COUNT(*) AS count FROM inventory_movements WHERE type = 'salida'").get().count).toBe(0)
+  })
+
+  it('conserva observaciones y sólo cierra después de preparar y cobrar', () => {
+    database = fixture()
+    const user = { id: 'cashier', role: 'cajero' }
+    const order = createOrder(database, { items: [{ productId: 'prod', quantity: 1 }], notes: 'Sin salsa' }, user)
+    expect(database.prepare('SELECT notes FROM orders WHERE id = ?').get(order.id).notes).toBe('Sin salsa')
+    expect(() => closeOrder(database, order.id, user)).toThrow('lista y pagada')
+    confirmOrder(database, order.id, user)
+    transitionOrder(database, order.id, 'listo', user)
+    registerPayment(database, order.id, { method: 'Efectivo' }, user)
+    expect(closeOrder(database, order.id, user).status).toBe('cerrado')
+    expect(closeOrder(database, order.id, user).alreadyClosed).toBe(true)
+  })
+})

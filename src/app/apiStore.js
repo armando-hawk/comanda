@@ -1,0 +1,58 @@
+import { api, ApiError } from '../services/api'
+import { getOrderTotals } from '../utils/orders'
+
+function emptyData() { return { products: [], categories: [], categoryRecords: [], ingredients: [], movements: [], recipes: {}, orders: [], users: [], settings: { paymentPolicy: 'after_preparation', kitchenCapacity: 3, banner: 'turno' }, shift: null, kitchen: { active: [], pending: [], completed: [] }, replenishments: [] } }
+
+function normalizeRecipes(rows = []) { return rows.reduce((recipes, row) => { recipes[row.productId] ||= []; recipes[row.productId].push({ itemId: row.itemId, quantity: row.quantity, unit: row.unit }); return recipes }, {}) }
+
+function normalizeOrders(rows = []) { return rows.map((order) => ({ ...order, number: String(order.number), subtotal: order.subtotalMinor / 100, discount: order.discountMinor / 100, total: order.totalMinor / 100, createdAt: order.createdAt, paymentStatus: order.paymentStatus, consumptionApplied: order.consumptionApplied })) }
+
+export function createApiStore(apiClient = api) {
+  let state = { status: 'loading', user: null, data: emptyData(), toast: null }
+  const listeners = new Set()
+  const emit = () => listeners.forEach((listener) => listener(state))
+  const notify = (message, type = 'success') => { state = { ...state, toast: { message, type } }; emit() }
+  const loadOperationalData = async () => {
+    const [categories, products, inventory, movements, recipes, settings, orders] = await Promise.all([apiClient.categories(), apiClient.products(), apiClient.inventory(), apiClient.movements(), apiClient.recipes(), apiClient.settings(), apiClient.orders()])
+    const next = emptyData(); next.categoryRecords = categories.categories; next.categories = categories.categories.map((category) => category.name); next.products = products.products.map((product) => ({ ...product, price: product.priceMinor / 100 })); next.ingredients = inventory.items.map((item) => ({ ...item, unit: item.baseUnit, stock: item.currentStock, minStock: item.minimumStock })); next.movements = movements.movements; next.recipes = normalizeRecipes(recipes.recipes); next.settings = settings.settings; next.orders = normalizeOrders(orders.orders); return next
+  }
+  const refresh = async () => {
+    try {
+      const session = await apiClient.me()
+      if (!session.user) { state = { status: 'unauthenticated', user: null, data: emptyData(), toast: null }; emit(); return state }
+      await apiClient.loadCsrf?.(); const data = await loadOperationalData();
+      let users = []; let shifts = null; let kitchen = { active: [], pending: [], completed: [] }; let replenishments = []
+      if (session.user.role === 'administrador') { const [userData, shiftData] = await Promise.all([apiClient.users(), apiClient.allShifts()]); users = userData.users; shifts = shiftData.shifts; replenishments = (await apiClient.replenishments()).requests }
+      if (session.user.role === 'cajero') { const mine = (await apiClient.shifts()).shift; shifts = mine ? { ...mine, active: mine.status === 'activo', startedAt: mine.startsAt } : null; replenishments = (await apiClient.replenishments()).requests }
+      if (session.user.role === 'cocina' || session.user.role === 'administrador') kitchen = (await apiClient.kitchenQueue()).queue
+      data.users = users; data.shift = shifts; data.kitchen = kitchen; data.replenishments = replenishments; state = { status: 'ready', user: session.user, data, toast: null }; emit(); return state
+    } catch (error) { if (error instanceof ApiError && error.status === 401) { state = { status: 'unauthenticated', user: null, data: emptyData(), toast: null }; emit(); return state } state = { ...state, status: 'error', error: error.message }; emit(); return state }
+  }
+  const action = async (operation, successMessage) => { try { const result = await operation(); await refresh(); if (successMessage) notify(successMessage); return result } catch (error) { if (error instanceof ApiError && error.status === 401) await refresh(); notify(error.message, 'error'); return null } }
+  return {
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) }, getState() { return state }, refresh, notify,
+    login(credentials) { return action(() => apiClient.login(credentials), null) }, logout() { return action(() => apiClient.logout(), null) },
+    addCategory(name) { return action(() => apiClient.createCategory(name), 'Categoría creada.') },
+    addProduct(product) { const category = state.data.categoryRecords.find((item) => item.id === product.categoryId || item.name === product.category); return action(() => apiClient.createProduct({ ...product, priceMinor: Math.round(product.price * 100), categoryId: category?.id || product.categoryId }), 'Producto creado correctamente.') },
+    updateProduct(product) { const category = state.data.categoryRecords.find((item) => item.id === product.categoryId || item.name === product.category); return action(() => apiClient.updateProduct(product.id, { ...product, priceMinor: Math.round(product.price * 100), categoryId: category?.id || product.categoryId }), 'Producto actualizado.') },
+    updateCategory(previous, next) { const category = state.data.categoryRecords.find((item) => item.name === previous); return action(() => apiClient.updateCategory(category?.id || previous, next), 'Categoría actualizada.') },
+    deleteCategory(name) { const category = state.data.categoryRecords.find((item) => item.name === name); return action(() => apiClient.deleteCategory(category?.id || name), 'Categoría eliminada.') },
+    saveRecipe(productId, lines) { return action(() => apiClient.saveRecipe({ productId, lines }), 'Receta guardada.') },
+    addMovement(movement) { return action(() => apiClient.addMovement(movement), 'Movimiento registrado.') },
+    createOrder(items, notes, discount = 0) { return action(() => apiClient.createOrder({ items, notes, discountMinor: Math.round(discount * 100) }), 'Orden creada.') },
+    confirmOrder(orderId) { return action(() => apiClient.confirmOrder(orderId), 'Orden confirmada y enviada a cocina.') },
+    registerPayment(orderId, method) { return action(() => apiClient.registerPayment(orderId, { method }), 'Pago registrado.') },
+    closeOrder(orderId) { return action(() => apiClient.closeOrder(orderId), 'Orden cerrada.') },
+    startKitchenOrder(orderId) { return action(() => apiClient.kitchenStart(orderId), 'Orden enviada a preparación.') },
+    updateOrderStatus(orderId, status) { return action(() => status === 'en_preparacion' ? apiClient.kitchenStart(orderId) : apiClient.kitchenStatus(orderId, status), 'Estado actualizado.') },
+    createUser(user) { return action(() => apiClient.createUser(user), 'Usuario creado.') },
+    createShift(shift) { return action(() => apiClient.createShift(shift), 'Turno autorizado.') },
+    activateShift(id) { return action(() => apiClient.activateShift(id), 'Turno activado.') },
+    closeShift(id) { return action(() => apiClient.closeShift(id), 'Turno cerrado.') },
+    updateSettings(settings) { return action(() => apiClient.updateSettings(settings), 'Configuración actualizada.') },
+    reviewReplenishment(id, status) { return action(() => apiClient.reviewReplenishment(id, status), 'Solicitud actualizada.') },
+    createReplenishment(requestData) { return action(() => apiClient.createReplenishment(requestData), 'Solicitud enviada.') },
+    startShift() { return notify('El turno debe ser autorizado por Administración.', 'error') }, endShift() { return notify('El turno debe cerrarse desde Administración.', 'error') },
+    getOrderTotals,
+  }
+}

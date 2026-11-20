@@ -4,7 +4,15 @@ export function el(tag, attributes = {}, children = []) {
     if (key === 'class') node.className = value
     else if (key === 'text') node.textContent = value
     else if (key === 'html') node.innerHTML = value
-    else if (key.startsWith('on') && typeof value === 'function') node.addEventListener(key.slice(2).toLowerCase(), value)
+    else if (key.startsWith('on') && typeof value === 'function') node.addEventListener(key.slice(2).toLowerCase(), (event) => {
+      const active = document.activeElement
+      const focusState = active && active !== document.body && ['INPUT', 'TEXTAREA'].includes(active.tagName) && active.name ? { name: active.name, start: active.selectionStart, end: active.selectionEnd } : null
+      value(event)
+      if (focusState) requestAnimationFrame(() => {
+        const replacement = document.querySelector(`[name="${focusState.name}"]`)
+        if (replacement && document.body.contains(replacement)) { replacement.focus(); replacement.setSelectionRange?.(focusState.start, focusState.end) }
+      })
+    })
     else if (typeof value === 'boolean') { if (value) node.setAttribute(key, '') }
     else if (value !== undefined && value !== null) node.setAttribute(key, String(value))
   })
