@@ -16,5 +16,24 @@ export function createUsersRouter(database) {
       response.status(201).json({ user: { id, name: name.trim(), email: email.trim(), role } })
     } catch (error) { next(error) }
   })
+  router.delete('/:id', requireAuth, requireRole('administrador'), requireCsrf, (request, response, next) => {
+    try {
+      const target = database.prepare('SELECT id, name, email, role_id AS role, active FROM users WHERE id = ?').get(request.params.id)
+      if (!target || !target.active) throw new AppError(404, 'El usuario no existe o ya está desactivado.', 'USER_NOT_FOUND')
+      if (target.id === request.session.user.id) throw new AppError(409, 'No puedes desactivar tu propia cuenta.', 'USER_SELF_DEACTIVATION')
+      if (target.role === 'administrador' && database.prepare("SELECT COUNT(*) AS count FROM users WHERE role_id = 'administrador' AND active = 1").get().count <= 1) throw new AppError(409, 'Debe permanecer al menos un administrador activo.', 'LAST_ADMIN')
+      const timestamp = new Date().toISOString()
+      database.exec('BEGIN IMMEDIATE')
+      try {
+        database.prepare('UPDATE users SET active = 0, updated_at = ? WHERE id = ? AND active = 1').run(timestamp, target.id)
+        database.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id)
+        database.exec('COMMIT')
+      } catch (error) {
+        database.exec('ROLLBACK')
+        throw error
+      }
+      response.json({ user: { ...target, active: false } })
+    } catch (error) { next(error) }
+  })
   return router
 }

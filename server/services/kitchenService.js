@@ -4,9 +4,10 @@ import { AppError } from '../errors.js'
 function transaction(database, callback) { database.exec('BEGIN IMMEDIATE'); try { const result = callback(); database.exec('COMMIT'); return result } catch (error) { database.exec('ROLLBACK'); throw error } }
 
 export function getKitchenQueue(database) {
-  const active = database.prepare("SELECT * FROM orders WHERE status = 'en_preparacion' ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC").all()
-  const pending = database.prepare("SELECT * FROM orders WHERE status = 'pendiente' ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC").all()
-  const completed = database.prepare("SELECT * FROM orders WHERE status IN ('listo', 'cerrado') ORDER BY updated_at DESC LIMIT 20").all()
+  const orderColumns = 'id, number, cashier_id AS cashierId, shift_id AS shiftId, payment_policy AS paymentPolicy, status, payment_status AS paymentStatus, subtotal_minor AS subtotalMinor, discount_minor AS discountMinor, total_minor AS totalMinor, notes, confirmed_at AS confirmedAt, kitchen_entry_at AS kitchenEntryAt, requeued_at AS requeuedAt, consumption_applied AS consumptionApplied, created_at AS createdAt, updated_at AS updatedAt'
+  const active = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status = 'en_preparacion' ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC`).all()
+  const pending = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status = 'pendiente' ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC`).all()
+  const completed = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status IN ('listo', 'cerrado') ORDER BY updated_at DESC LIMIT 20`).all()
   const items = database.prepare('SELECT order_id AS orderId, product_id AS productId, product_name AS name, quantity, unit_price_minor AS priceMinor FROM order_items').all()
   const addItems = (orders) => orders.map((order) => ({ ...order, items: items.filter((item) => item.orderId === order.id).map((item) => ({ ...item, price: item.priceMinor / 100 })) }))
   return { active: addItems(active), pending: addItems(pending), completed: addItems(completed) }

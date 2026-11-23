@@ -25,4 +25,12 @@ describe('cola FIFO y capacidad de cocina', () => {
     transitionOrder(database, 'order-1', 'listo', user)
     expect(startOrder(database, 'order-2', user).status).toBe('en_preparacion')
   })
+
+  it('devuelve la cola con el contrato camelCase que consume React', () => {
+    database = fixture()
+    const order = getKitchenQueue(database).pending[0]
+    expect(order).toMatchObject({ createdAt: '2026-01-01T10:00:00.000Z', consumptionApplied: 0, paymentStatus: 'pendiente', paymentPolicy: 'after_preparation' })
+    expect(order).not.toHaveProperty('created_at')
+    expect(order).not.toHaveProperty('consumption_applied')
+  })
 })

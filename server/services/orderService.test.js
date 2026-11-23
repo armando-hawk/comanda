@@ -42,6 +42,21 @@ describe('ordenes e inventario atómico', () => {
     expect(database.prepare("SELECT COUNT(*) AS count FROM inventory_movements WHERE type = 'salida'").get().count).toBe(0)
   })
 
+  it('permite al administrador crear pedidos sin turno y conserva shift_id nulo', () => {
+    database = fixture()
+    const now = new Date().toISOString()
+    database.prepare('INSERT INTO roles (id, name) VALUES (?, ?)').run('administrador', 'Administrador')
+    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('admin', 'Administrador', 'admin@test.local', 'hash', 'administrador', now, now)
+    const order = createOrder(database, { items: [{ productId: 'prod', quantity: 1 }] }, { id: 'admin', role: 'administrador' })
+    expect(order.id).toBeTruthy()
+    expect(database.prepare('SELECT cashier_id AS cashierId, shift_id AS shiftId FROM orders WHERE id = ?').get(order.id)).toEqual({ cashierId: 'admin', shiftId: null })
+  })
+
+  it('sigue exigiendo turno activo al cajero', () => {
+    database = fixture(); database.prepare('UPDATE shifts SET status = ?').run('cerrado')
+    expect(() => createOrder(database, { items: [{ productId: 'prod', quantity: 1 }] }, { id: 'cashier', role: 'cajero' })).toThrow('turno autorizado y activo')
+  })
+
   it('conserva observaciones y sólo cierra después de preparar y cobrar', () => {
     database = fixture()
     const user = { id: 'cashier', role: 'cajero' }

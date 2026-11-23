@@ -40,3 +40,7 @@ Las páginas React consumen `src/services/api.js` a través de `src/app/apiStore
 En desarrollo, el cliente usa `/api` relativo y Vite proxifica esa ruta hacia Express en `http://localhost:3000`. Esto mantiene login, cookies y CSRF en el mismo origen del frontend. La recuperación de contraseña se ejecuta sólo mediante `npm run admin:reset-password` y nunca recibe la contraseña como argumento.
 
 `confirmOrder` calcula el consumo con `calculateOrderConsumption`, agrupa ingredientes repetidos, valida el stock y crea salidas con `orderId`. `hasConsumptionBeenApplied` evita repetir una deducción aunque la orden se confirme más de una vez. Los estados de Cocina, el pago y el cierre no generan nuevas salidas.
+
+## Roles operativos
+
+La carga inicial es consciente del rol: un cajero no solicita la ruta de recetas, que está reservada a administración y cocina. Administración puede crear órdenes sin turno; las órdenes guardan `shift_id = NULL`, mientras que un cajero conserva la validación de turno activo. La pantalla de Administración lista todos los roles y ofrece desactivación lógica; las sesiones asociadas se eliminan y las órdenes, pagos, recetas y movimientos históricos permanecen intactos.

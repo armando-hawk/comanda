@@ -64,6 +64,8 @@ Los datos operativos se almacenan en SQLite detrás de la API. LocalStorage se r
 
 La confirmación de una orden calcula y agrupa los ingredientes de su receta, valida existencias y crea movimientos de salida una sola vez. Las unidades compatibles son kg/g, L/ml y pieza; no se convierten masa y volumen. Cocina sólo cambia estados. Cancelaciones y devoluciones requieren una política de auditoría para una fase posterior.
 
+Administración opera como superusuario operativo: puede crear pedidos sin turno y sus órdenes conservan `shift_id` nulo; los cajeros continúan requiriendo un turno activo. Administración también puede desactivar cuentas de cajero, cocina u otro administrador sin borrar su historial; el servidor invalida las sesiones de la cuenta desactivada y protege la última cuenta administrativa activa. Cocina consulta recetas en modo lectura y caja no solicita recetas durante el inicio de sesión del cajero.
+
 ## Estado de migración
 
 La API SQLite, autenticación, autorización y servicios transaccionales están implementados y probados. Todas las pantallas operativas consumen el contexto React conectado al adaptador API; LocalStorage no contiene usuarios, pedidos, inventario, recetas, turnos ni configuración.

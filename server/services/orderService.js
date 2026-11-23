@@ -34,8 +34,8 @@ function ensureOrderRequirements(database, orderId) {
 
 export function createOrder(database, input, user) {
   return runTransaction(database, () => {
-    const shift = database.prepare("SELECT id FROM shifts WHERE cashier_id = ? AND status = 'activo' ORDER BY starts_at DESC LIMIT 1").get(user.id)
-    if (!shift) throw new AppError(409, 'No tienes un turno autorizado y activo.', 'SHIFT_REQUIRED')
+    const shift = user.role === 'administrador' ? null : database.prepare("SELECT id FROM shifts WHERE cashier_id = ? AND status = 'activo' ORDER BY starts_at DESC LIMIT 1").get(user.id)
+    if (user.role !== 'administrador' && !shift) throw new AppError(409, 'No tienes un turno autorizado y activo.', 'SHIFT_REQUIRED')
     if (!Array.isArray(input.items) || !input.items.length) throw new AppError(400, 'Agrega al menos un producto.', 'VALIDATION_ERROR')
     const settings = database.prepare('SELECT payment_policy AS paymentPolicy FROM restaurant_settings WHERE id = 1').get()
     const products = new Map()
@@ -49,7 +49,7 @@ export function createOrder(database, input, user) {
     if (discountMinor > subtotalMinor) throw new AppError(400, 'El descuento no puede superar el subtotal.', 'VALIDATION_ERROR')
     const recipeByProduct = new Map(database.prepare(`SELECT recipes.id AS recipeId, recipes.product_id AS productId, recipes.instructions, recipe_ingredients.item_id AS itemId, recipe_ingredients.quantity, recipe_ingredients.unit, inventory_items.name AS itemName FROM recipes JOIN recipe_ingredients ON recipe_ingredients.recipe_id = recipes.id JOIN inventory_items ON inventory_items.id = recipe_ingredients.item_id WHERE recipes.product_id IN (${placeholders})`).all(...productIds).map((row) => [`${row.productId}:${row.itemId}`, row]))
     const timestampValue = timestamp()
-    database.prepare('INSERT INTO orders (id, number, cashier_id, shift_id, payment_policy, status, payment_status, subtotal_minor, discount_minor, total_minor, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(orderId, number, user.id, shift.id, settings.paymentPolicy, 'pendiente', 'pendiente', subtotalMinor, discountMinor, subtotalMinor - discountMinor, notes, timestampValue, timestampValue)
+    database.prepare('INSERT INTO orders (id, number, cashier_id, shift_id, payment_policy, status, payment_status, subtotal_minor, discount_minor, total_minor, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(orderId, number, user.id, shift?.id || null, settings.paymentPolicy, 'pendiente', 'pendiente', subtotalMinor, discountMinor, subtotalMinor - discountMinor, notes, timestampValue, timestampValue)
     const orderItemInsert = database.prepare('INSERT INTO order_items (id, order_id, product_id, product_name, quantity, unit_price_minor) VALUES (?, ?, ?, ?, ?, ?)')
     const snapshotInsert = database.prepare('INSERT INTO order_recipe_snapshots (id, order_item_id, item_id, item_name, quantity, unit) VALUES (?, ?, ?, ?, ?, ?)')
     orderItems.forEach(({ id, product, quantity }) => {

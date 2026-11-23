@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from '../app.js'
 import { openDatabase } from '../db/connection.js'
 import { migrateDatabase } from '../db/migrate.js'
+import { hashPassword } from '../auth/passwords.js'
 import { createAuthRouter } from './auth.js'
 import { createInventoryRouter } from './inventory.js'
 
@@ -64,5 +65,35 @@ describe('API de inventario', () => {
     expect((await failed.json()).error.code).toBe('INTERNAL_ERROR')
     expect(health.status).toBe(200)
     expect((await health.json()).ok).toBe(true)
+  })
+
+  it('permite al administrador registrar una entrada con CSRF y persiste stock e historial', async () => {
+    const cookie = await setup()
+    insertItem('entry-item', 'Harina', 'g')
+    const csrfResponse = await fetch(`${baseUrl}/api/auth/csrf`, { headers: { cookie } })
+    const csrfToken = (await csrfResponse.json()).csrfToken
+    const created = await fetch(`${baseUrl}/api/inventory/movements`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ itemId: 'entry-item', type: 'entrada', quantity: 250, unit: 'g', reason: 'Recepción de proveedor' }) })
+    expect(created.status).toBe(201)
+    const movementId = (await created.json()).movementId
+    const history = await fetch(`${baseUrl}/api/inventory/movements`, { headers: { cookie } })
+    expect((await history.json()).movements).toEqual(expect.arrayContaining([expect.objectContaining({ id: movementId, itemId: 'entry-item', type: 'entrada', quantity: 250, unit: 'g', reason: 'Recepción de proveedor' })]))
+    const stock = await fetch(`${baseUrl}/api/inventory`, { headers: { cookie } })
+    expect((await stock.json()).items.find((item) => item.id === 'entry-item').currentStock).toBe(250)
+  })
+
+  it('rechaza una mutación sin CSRF y no permite que un cajero registre entradas', async () => {
+    const adminCookie = await setup()
+    insertItem('protected-item', 'Leche', 'L')
+    const withoutCsrf = await fetch(`${baseUrl}/api/inventory/movements`, { method: 'POST', headers: { cookie: adminCookie, 'content-type': 'application/json' }, body: JSON.stringify({ itemId: 'protected-item', type: 'entrada', quantity: 1, unit: 'L' }) })
+    expect(withoutCsrf.status).toBe(403)
+    expect((await withoutCsrf.json()).error.code).toBe('CSRF_INVALID')
+
+    const now = new Date().toISOString()
+    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('cashier', 'Cajero', 'cash@test.local', hashPassword('una-clave-cajero-123'), 'cajero', now, now)
+    const login = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'cash@test.local', password: 'una-clave-cajero-123' }) })
+    const cashierCookie = login.headers.get('set-cookie')
+    const forbidden = await fetch(`${baseUrl}/api/inventory/movements`, { method: 'POST', headers: { cookie: cashierCookie, 'content-type': 'application/json' }, body: JSON.stringify({ itemId: 'protected-item', type: 'entrada', quantity: 1, unit: 'L' }) })
+    expect(forbidden.status).toBe(403)
+    expect((await forbidden.json()).error.code).toBe('FORBIDDEN')
   })
 })

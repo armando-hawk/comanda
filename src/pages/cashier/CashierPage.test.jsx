@@ -22,4 +22,14 @@ describe('caja React', () => {
     render(<MemoryRouter><AppProvider apiClient={apiClient}><CashierPage /></AppProvider></MemoryRouter>)
     await waitFor(() => expect(screen.getByText(formatCurrency(23.5))).toBeInTheDocument())
   })
+
+  it('permite al administrador crear pedidos aunque no tenga turno', async () => {
+    const apiClient = apiFixture({ user: { id: 'admin', name: 'Administrador', role: 'administrador' }, data: { products: [{ id: 'p1', name: 'Agua', category: 'Bebidas', priceMinor: 2850, available: true, description: '' }] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><CashierPage /></AppProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Agua/ })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /Agua/ }))
+    expect(screen.getByRole('button', { name: 'Crear pedido' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Crear pedido' }))
+    await waitFor(() => expect(apiClient.createOrder).toHaveBeenCalledWith(expect.objectContaining({ items: [{ productId: 'p1', quantity: 1 }] })))
+  })
 })

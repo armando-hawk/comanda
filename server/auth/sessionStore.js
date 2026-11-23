@@ -14,7 +14,7 @@ export function createSqliteSessionStore(database) {
         const userId = session.user?.id
         const csrfToken = session.csrfToken || ''
         const expiresAt = session.cookie?.expires ? new Date(session.cookie.expires).getTime() : Date.now() + 8 * 60 * 60 * 1000
-        database.prepare('INSERT INTO sessions (sid, user_id, csrf_token, expires_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(sid) DO UPDATE SET csrf_token = excluded.csrf_token, expires_at = excluded.expires_at, data = excluded.data').run(sid, userId, csrfToken, expiresAt, JSON.stringify(session))
+        database.prepare('INSERT INTO sessions (sid, user_id, csrf_token, expires_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(sid) DO UPDATE SET csrf_token = excluded.csrf_token, expires_at = excluded.expires_at, data = excluded.data').run(sid, userId ?? null, csrfToken, expiresAt, JSON.stringify(session))
         callback(null)
       } catch (error) { callback(error) }
     }

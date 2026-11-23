@@ -5,12 +5,20 @@ export class ApiError extends Error {
   constructor(message, status, code) { super(message); this.status = status; this.code = code }
 }
 
-async function request(path, options = {}) {
+async function request(path, options = {}, retryCsrf = true) {
   const method = options.method || 'GET'
   const headers = { ...(options.body ? { 'content-type': 'application/json' } : {}), ...(options.headers || {}) }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrfToken) headers['x-csrf-token'] = csrfToken
   const response = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...options, headers })
-  if (!response.ok) { const payload = await response.json().catch(() => ({})); throw new ApiError(payload.error?.message || 'No se pudo completar la solicitud.', response.status, payload.error?.code) }
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}))
+    if (response.status === 403 && payload.error?.code === 'CSRF_INVALID' && retryCsrf && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      csrfToken = null
+      await loadCsrf()
+      return request(path, options, false)
+    }
+    throw new ApiError(payload.error?.message || 'No se pudo completar la solicitud.', response.status, payload.error?.code)
+  }
   return response.status === 204 ? null : response.json()
 }
 
@@ -37,6 +45,7 @@ export const api = {
   shifts: () => request('/shifts/mine'),
   users: () => request('/users'),
   createUser: (user) => request('/users', { method: 'POST', body: JSON.stringify(user) }),
+  deactivateUser: (id) => request(`/users/${id}`, { method: 'DELETE' }),
   allShifts: () => request('/shifts'),
   createShift: (shift) => request('/shifts', { method: 'POST', body: JSON.stringify(shift) }),
   activateShift: (id) => request(`/shifts/${id}/activate`, { method: 'POST', body: '{}' }),

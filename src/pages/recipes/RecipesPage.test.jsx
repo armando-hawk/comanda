@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AppProvider } from '../../app/AppContext'
 import { apiFixture } from '../../test/fixtures'
@@ -12,5 +12,15 @@ describe('recetas React', () => {
     await waitFor(() => expect(screen.getByRole('option', { name: 'Hamburguesa' })).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Guardar receta' })).toBeDisabled()
     expect(apiClient.saveRecipe).not.toHaveBeenCalled()
+  })
+
+  it('permite al administrador crear una receta válida', async () => {
+    const apiClient = apiFixture({ user: { id: 'admin', name: 'Admin', role: 'administrador' }, data: { products: [{ id: 'p1', name: 'Hamburguesa', priceMinor: 14900 }], items: [{ id: 'i1', name: 'Carne', type: 'Ingrediente', baseUnit: 'g', unit: 'g', currentStock: 1000, minimumStock: 100 }], recipes: [{ productId: 'p1', itemId: 'i1', quantity: 100, unit: 'g' }] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><RecipesPage /></AppProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Hamburguesa' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByLabelText('Cantidad 1')).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Cantidad 1'), { target: { value: '180' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar receta' }))
+    await waitFor(() => expect(apiClient.saveRecipe).toHaveBeenCalledWith({ productId: 'p1', lines: [{ itemId: 'i1', quantity: 180, unit: 'g' }] }))
   })
 })

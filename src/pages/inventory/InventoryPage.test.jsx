@@ -16,4 +16,12 @@ describe('inventario React', () => {
     await waitFor(() => expect(apiClient.createReplenishment).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'i1', quantity: 10 })))
     expect(apiClient.addMovement).not.toHaveBeenCalled()
   })
+
+  it('deja la entrada en cada fila y elimina la acción duplicada del encabezado', async () => {
+    const apiClient = apiFixture({ data: { items: [{ id: 'i1', name: 'Pan', type: 'Ingrediente', baseUnit: 'pza', currentStock: 2, minimumStock: 8, quantityPrecision: 0 }] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><InventoryPage /></AppProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByText('Pan')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Registrar movimiento' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Entrada' })).toHaveClass('button-primary')
+  })
 })

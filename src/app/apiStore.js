@@ -7,24 +7,30 @@ function normalizeRecipes(rows = []) { return rows.reduce((recipes, row) => { re
 
 function normalizeOrders(rows = []) { return rows.map((order) => ({ ...order, number: String(order.number), subtotal: order.subtotalMinor / 100, discount: order.discountMinor / 100, total: order.totalMinor / 100, createdAt: order.createdAt, paymentStatus: order.paymentStatus, consumptionApplied: order.consumptionApplied })) }
 
+function normalizeKitchenQueue(queue = {}) {
+  const normalize = (order) => ({ ...order, number: String(order.number ?? ''), createdAt: order.createdAt ?? order.created_at ?? null, paymentStatus: order.paymentStatus ?? order.payment_status, consumptionApplied: order.consumptionApplied ?? order.consumption_applied, items: Array.isArray(order.items) ? order.items : [] })
+  return { active: (queue.active || []).map(normalize), pending: (queue.pending || []).map(normalize), completed: (queue.completed || []).map(normalize) }
+}
+
 export function createApiStore(apiClient = api) {
   let state = { status: 'loading', user: null, data: emptyData(), toast: null }
   const listeners = new Set()
   const emit = () => listeners.forEach((listener) => listener(state))
   const notify = (message, type = 'success') => { state = { ...state, toast: { message, type } }; emit() }
-  const loadOperationalData = async () => {
-    const [categories, products, inventory, movements, recipes, settings, orders] = await Promise.all([apiClient.categories(), apiClient.products(), apiClient.inventory(), apiClient.movements(), apiClient.recipes(), apiClient.settings(), apiClient.orders()])
+  const loadOperationalData = async (role) => {
+    const recipesRequest = role === 'cajero' ? Promise.resolve({ recipes: [] }) : apiClient.recipes()
+    const [categories, products, inventory, movements, recipes, settings, orders] = await Promise.all([apiClient.categories(), apiClient.products(), apiClient.inventory(), apiClient.movements(), recipesRequest, apiClient.settings(), apiClient.orders()])
     const next = emptyData(); next.categoryRecords = categories.categories; next.categories = categories.categories.map((category) => category.name); next.products = products.products.map((product) => ({ ...product, price: product.priceMinor / 100 })); next.ingredients = inventory.items.map((item) => ({ ...item, unit: item.baseUnit, stock: item.currentStock, minStock: item.minimumStock })); next.movements = movements.movements; next.recipes = normalizeRecipes(recipes.recipes); next.settings = settings.settings; next.orders = normalizeOrders(orders.orders); return next
   }
   const refresh = async () => {
     try {
       const session = await apiClient.me()
       if (!session.user) { state = { status: 'unauthenticated', user: null, data: emptyData(), toast: null }; emit(); return state }
-      await apiClient.loadCsrf?.(); const data = await loadOperationalData();
+      await apiClient.loadCsrf?.(); const data = await loadOperationalData(session.user.role);
       let users = []; let shifts = null; let kitchen = { active: [], pending: [], completed: [] }; let replenishments = []
       if (session.user.role === 'administrador') { const [userData, shiftData] = await Promise.all([apiClient.users(), apiClient.allShifts()]); users = userData.users; shifts = shiftData.shifts; replenishments = (await apiClient.replenishments()).requests }
       if (session.user.role === 'cajero') { const mine = (await apiClient.shifts()).shift; shifts = mine ? { ...mine, active: mine.status === 'activo', startedAt: mine.startsAt } : null; replenishments = (await apiClient.replenishments()).requests }
-      if (session.user.role === 'cocina' || session.user.role === 'administrador') kitchen = (await apiClient.kitchenQueue()).queue
+      if (session.user.role === 'cocina' || session.user.role === 'administrador') kitchen = normalizeKitchenQueue((await apiClient.kitchenQueue()).queue)
       data.users = users; data.shift = shifts; data.kitchen = kitchen; data.replenishments = replenishments; state = { status: 'ready', user: session.user, data, toast: null }; emit(); return state
     } catch (error) { if (error instanceof ApiError && error.status === 401) { state = { status: 'unauthenticated', user: null, data: emptyData(), toast: null }; emit(); return state } state = { ...state, status: 'error', error: error.message }; emit(); return state }
   }
@@ -46,6 +52,7 @@ export function createApiStore(apiClient = api) {
     startKitchenOrder(orderId) { return action(() => apiClient.kitchenStart(orderId), 'Orden enviada a preparación.') },
     updateOrderStatus(orderId, status) { return action(() => status === 'en_preparacion' ? apiClient.kitchenStart(orderId) : apiClient.kitchenStatus(orderId, status), 'Estado actualizado.') },
     createUser(user) { return action(() => apiClient.createUser(user), 'Usuario creado.') },
+    deactivateUser(id) { return action(() => apiClient.deactivateUser(id), 'Usuario desactivado.') },
     createShift(shift) { return action(() => apiClient.createShift(shift), 'Turno autorizado.') },
     activateShift(id) { return action(() => apiClient.activateShift(id), 'Turno activado.') },
     closeShift(id) { return action(() => apiClient.closeShift(id), 'Turno cerrado.') },

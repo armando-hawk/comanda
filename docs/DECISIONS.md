@@ -27,6 +27,10 @@ El frontend usa una URL relativa `/api` y Vite la envía al Express local. Así 
 ## Recuperación de administrador
 
 `npm run admin:reset-password` actualiza únicamente una cuenta existente con rol `administrador`, usando el mismo archivo configurado por `SQLITE_FILE`. Solicita la nueva contraseña por entrada interactiva, exige 12 caracteres y no crea usuarios ni modifica otros datos.
+
+## Permisos operativos y desactivación
+
+El administrador es un superusuario operativo y no necesita turno para crear pedidos; la relación de turno queda nula para no inventar un turno administrativo. El cajero sí requiere un turno activo. Las cuentas se desactivan de forma lógica (`active = 0`) y se invalidan sus sesiones, sin borrar datos históricos ni permitir que el último administrador activo sea desactivado.
 # Persistencia SQLite y autenticación
 
 SQLite es la base definida para esta fase. Las migraciones son idempotentes y el seed sólo se ejecuta mediante un comando explícito. El archivo de runtime y las credenciales quedan fuera de Git.
