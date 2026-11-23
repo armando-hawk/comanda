@@ -8,6 +8,7 @@
     "server": "node server/index.js",
     "db:init": "node server/db/migrate.js",
     "db:seed": "node server/db/seed.js",
+    "admin:reset-password": "node server/admin/resetPassword.js",
     "build": "vite build",
     "test": "vitest run src && vitest run server",
     "test:server": "vitest run server",

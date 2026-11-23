@@ -11,6 +11,7 @@
 - `src/components/ui/`: iconos, modal, botones, encabezados y estados compartidos.
 - `src/pages/`: páginas React independientes para cada módulo.
 - `src/services/api.js`: cliente frontend de la API.
+- `server/admin/resetPassword.js`: recuperación local explícita de la contraseña de un administrador existente.
 - `server/`: Express, autenticación, autorización, servicios de dominio y rutas.
 - `server/db/`: SQLite, migraciones, seed explícito y repositorios.
 - `src/utils/`: funciones puras para unidades, consumo, inventario y formato.
@@ -35,5 +36,7 @@ La aplicación utiliza `HashRouter`: `#/`, `#/caja`, `#/cocina`, `#/catalogo`, `
 SQLite es la fuente autorizada de datos operativos. El navegador nunca abre el archivo; todas las operaciones pasan por la API Express. La migración 001 define usuarios, roles, settings, turnos, catálogo, inventario, recetas, órdenes, pagos, historial de estados y solicitudes de reposición.
 
 Las páginas React consumen `src/services/api.js` a través de `src/app/apiStore.js`. La cookie de sesión es HttpOnly y las mutaciones requieren el token CSRF cargado desde el servidor; el navegador no abre SQLite ni guarda datos operativos.
+
+En desarrollo, el cliente usa `/api` relativo y Vite proxifica esa ruta hacia Express en `http://localhost:3000`. Esto mantiene login, cookies y CSRF en el mismo origen del frontend. La recuperación de contraseña se ejecuta sólo mediante `npm run admin:reset-password` y nunca recibe la contraseña como argumento.
 
 `confirmOrder` calcula el consumo con `calculateOrderConsumption`, agrupa ingredientes repetidos, valida el stock y crea salidas con `orderId`. `hasConsumptionBeenApplied` evita repetir una deducción aunque la orden se confirme más de una vez. Los estados de Cocina, el pago y el cierre no generan nuevas salidas.

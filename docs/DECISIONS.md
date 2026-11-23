@@ -19,6 +19,14 @@ No se usa LocalStorage para datos operativos. La sesión, usuarios, pedidos, inv
 ## Política de consumo
 
 El inventario se descuenta al confirmar una orden, una sola vez. Enviar a cocina, marcar como listo o cerrar no genera otra salida. Las cancelaciones y devoluciones quedan para una fase con reglas de auditoría.
+
+## Proxy de API en desarrollo
+
+El frontend usa una URL relativa `/api` y Vite la envía al Express local. Así se evita un preflight CORS innecesario y se conservan las cookies HttpOnly y el token CSRF durante el login. La API no relaja CORS ni autenticación.
+
+## Recuperación de administrador
+
+`npm run admin:reset-password` actualiza únicamente una cuenta existente con rol `administrador`, usando el mismo archivo configurado por `SQLITE_FILE`. Solicita la nueva contraseña por entrada interactiva, exige 12 caracteres y no crea usuarios ni modifica otros datos.
 # Persistencia SQLite y autenticación
 
 SQLite es la base definida para esta fase. Las migraciones son idempotentes y el seed sólo se ejecuta mediante un comando explícito. El archivo de runtime y las credenciales quedan fuera de Git.

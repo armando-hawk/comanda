@@ -23,6 +23,8 @@ La base se crea en `server/data/comanda.sqlite`, que está excluida de Git. `npm
 
 Abre la URL local que muestre Vite, normalmente `http://localhost:5173`.
 
+Para recuperar la cuenta existente `admin@comanda.local` en desarrollo, ejecuta `npm run admin:reset-password` y escribe el correo, una contraseña de al menos 12 caracteres y su confirmación cuando el comando lo solicite. El comando usa el mismo `SQLITE_FILE` que el servidor, no crea usuarios duplicados y no debe ejecutarse contra una base de producción.
+
 ```bash
 npm test       # pruebas frontend y backend
 npm run build  # compilación de producción

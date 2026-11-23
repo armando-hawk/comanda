@@ -1,4 +1,4 @@
-const API_BASE = globalThis.__COMANDA_API_BASE__ || 'http://localhost:3000/api'
+const API_BASE = globalThis.__COMANDA_API_BASE__ || '/api'
 let csrfToken = null
 
 export class ApiError extends Error {
