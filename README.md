@@ -30,6 +30,14 @@ npm test       # pruebas frontend y backend
 npm run build  # compilación de producción
 ```
 
+## Exportación administrativa a PDF
+
+Desde **Administración**, una cuenta con rol **Administrador** puede usar **Exportar datos a PDF**. El servidor genera el archivo en ese momento a partir de SQLite y descarga `comanda-reporte-datos-YYYY-MM-DD.pdf`. El reporte incluye usuarios (sin correos ni credenciales), catálogo, inventario con el stock calculado en su unidad base, recetas, pedidos, pagos, turnos y movimientos históricos.
+
+La ruta es `GET /api/reports/database.pdf` y requiere la sesión autenticada de administrador. Responde con `application/pdf`, `Cache-Control: no-store` y no crea archivos públicos en el servidor. Cajero, cocina y sesiones anónimas reciben un rechazo de autorización. La generación es de sólo lectura; no reinicia, resembra ni cambia la base.
+
+Para una comprobación manual en PowerShell, inicia `npm run server`, inicia sesión en `http://localhost:5173`, abre **Administración** y pulsa el botón. La prueba HTTP equivalente requiere reutilizar la cookie de sesión; no debe copiarse una contraseña ni un token a scripts versionados.
+
 ## Flujo de demostración
 
 1. Revisa o crea un producto en **Catálogo**.
@@ -52,6 +60,7 @@ La aplicación usa React Router con `HashRouter` (`#/caja`, `#/cocina`, etc.) pa
 - `src/pages/`: páginas React por módulo.
 - `src/services/api.js`: cliente frontend de la API Express.
 - `server/`: API, sesiones, autorización, servicios de negocio, migraciones y seed explícito.
+- `server/services/reportPdf.js`: extracción de datos SQLite y generación paginada del reporte PDF administrativo.
 - `server/db/`: SQLite, esquema versionado y acceso a datos.
 - `src/utils/`: conversiones, consumo, inventario y formato, sin dependencias de UI.
 - `src/styles/`: variables CSS, responsive layout y estados visuales.

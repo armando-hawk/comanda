@@ -59,6 +59,7 @@ export function createApiStore(apiClient = api) {
     updateSettings(settings) { return action(() => apiClient.updateSettings(settings), 'Configuración actualizada.') },
     reviewReplenishment(id, status) { return action(() => apiClient.reviewReplenishment(id, status), 'Solicitud actualizada.') },
     createReplenishment(requestData) { return action(() => apiClient.createReplenishment(requestData), 'Solicitud enviada.') },
+    exportDatabaseReport() { return apiClient.downloadDatabaseReport() },
     startShift() { return notify('El turno debe ser autorizado por Administración.', 'error') }, endShift() { return notify('El turno debe cerrarse desde Administración.', 'error') },
     getOrderTotals,
   }

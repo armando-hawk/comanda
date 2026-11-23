@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AppProvider } from '../../app/AppContext'
@@ -23,5 +23,32 @@ describe('administración React', () => {
     render(<MemoryRouter><AppProvider apiClient={apiClient}><AdministrationPage /></AppProvider></MemoryRouter>)
     await waitFor(() => expect(screen.getByText('admin@test.local · Administrador')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Desactivar' })).not.toBeInTheDocument()
+  })
+
+  it('descarga el reporte PDF y evita un segundo clic mientras genera', async () => {
+    const apiClient = apiFixture({ user: { id: 'admin', name: 'Admin', role: 'administrador' } })
+    let resolveDownload
+    apiClient.downloadDatabaseReport.mockReturnValue(new Promise((resolve) => { resolveDownload = resolve }))
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:reporte')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><AdministrationPage /></AppProvider></MemoryRouter>)
+    const button = await screen.findByRole('button', { name: 'Exportar datos a PDF' })
+    fireEvent.click(button); fireEvent.click(button)
+    expect(apiClient.downloadDatabaseReport).toHaveBeenCalledOnce()
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    resolveDownload({ blob: new Blob(['pdf']), filename: 'reporte.pdf' })
+    await waitFor(() => expect(button).not.toBeDisabled())
+    expect(createObjectURL).toHaveBeenCalledOnce()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:reporte')
+    createObjectURL.mockRestore(); revokeObjectURL.mockRestore()
+  })
+
+  it('muestra un error en español si falla la descarga', async () => {
+    const apiClient = apiFixture({ user: { id: 'admin', name: 'Admin', role: 'administrador' } })
+    apiClient.downloadDatabaseReport.mockRejectedValue(new Error('No se pudo descargar el reporte.'))
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><AdministrationPage /></AppProvider></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Exportar datos a PDF' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo descargar el reporte.')
   })
 })

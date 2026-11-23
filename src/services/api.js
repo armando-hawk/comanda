@@ -22,6 +22,21 @@ async function request(path, options = {}, retryCsrf = true) {
   return response.status === 204 ? null : response.json()
 }
 
+function responseFilename(response, fallback) {
+  const disposition = response.headers.get('content-disposition') || ''
+  const match = disposition.match(/filename="?([^";]+)"?/i)
+  return match?.[1] || fallback
+}
+
+async function download(path, fallbackFilename) {
+  const response = await fetch(`${API_BASE}${path}`, { credentials: 'include' })
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}))
+    throw new ApiError(payload.error?.message || 'No se pudo descargar el reporte.', response.status, payload.error?.code)
+  }
+  return { blob: await response.blob(), filename: responseFilename(response, fallbackFilename) }
+}
+
 export async function loadCsrf() { const result = await request('/auth/csrf'); csrfToken = result.csrfToken; return csrfToken }
 export const api = {
   me: () => request('/auth/me'),
@@ -62,4 +77,5 @@ export const api = {
   kitchenQueue: () => request('/kitchen/queue'),
   createReplenishment: (requestData) => request('/replenishment', { method: 'POST', body: JSON.stringify(requestData) }),
   reviewReplenishment: (id, status) => request(`/replenishment/${id}/review`, { method: 'POST', body: JSON.stringify({ status }) }),
+  downloadDatabaseReport: () => download('/reports/database.pdf', 'comanda-reporte-datos.pdf'),
 }

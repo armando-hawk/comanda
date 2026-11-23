@@ -27,4 +27,12 @@ describe('store API autenticado', () => {
     expect(store.getState().data.recipes).toEqual({})
     expect(client.recipes).not.toHaveBeenCalled()
   })
+
+  it('expone la descarga administrativa sin refrescar ni mutar los datos', async () => {
+    const result = { blob: new Blob(['pdf']), filename: 'reporte.pdf' }
+    const client = { downloadDatabaseReport: vi.fn().mockResolvedValue(result) }
+    const store = createApiStore(client)
+    await expect(store.exportDatabaseReport()).resolves.toEqual(result)
+    expect(client.downloadDatabaseReport).toHaveBeenCalledOnce()
+  })
 })

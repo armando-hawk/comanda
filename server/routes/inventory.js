@@ -3,11 +3,7 @@ import { Router } from 'express'
 import { requireAuth, requireCsrf, requireRole } from '../auth/middleware.js'
 import { AppError } from '../errors.js'
 import { convertUnit, validateQuantity } from '../services/units.js'
-
-function stockFor(database, item) {
-  const movements = database.prepare('SELECT quantity, unit, type FROM inventory_movements WHERE item_id = ?').all(item.id)
-  return movements.reduce((stock, movement) => { const quantity = convertUnit(movement.quantity, movement.unit, item.baseUnit); return stock + (movement.type === 'entrada' ? quantity : -quantity) }, 0)
-}
+import { stockFor } from '../services/inventoryService.js'
 
 export function createInventoryRouter(database) {
   const router = Router()

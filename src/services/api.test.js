@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, loadCsrf } from './api'
 
-function response(status, payload) {
-  return { ok: status >= 200 && status < 300, status, json: vi.fn().mockResolvedValue(payload) }
+function response(status, payload, extra = {}) {
+  return { ok: status >= 200 && status < 300, status, json: vi.fn().mockResolvedValue(payload), blob: vi.fn().mockResolvedValue(extra.blob || new Blob(['pdf'])), headers: extra.headers || new Headers() }
 }
 
 describe('cliente API y CSRF', () => {
@@ -20,5 +20,13 @@ describe('cliente API y CSRF', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4)
     expect(fetchMock.mock.calls[1][1].headers['x-csrf-token']).toBe('token-inicial')
     expect(fetchMock.mock.calls[3][1].headers['x-csrf-token']).toBe('token-fresco')
+  })
+
+  it('descarga el reporte PDF binario y conserva el nombre enviado por el servidor', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response(200, null, { headers: new Headers({ 'content-disposition': 'attachment; filename="comanda-reporte-datos-2026-11-22.pdf"', 'content-type': 'application/pdf' }) }))
+    const result = await api.downloadDatabaseReport()
+    expect(fetchMock).toHaveBeenCalledWith('/api/reports/database.pdf', { credentials: 'include' })
+    expect(result.filename).toBe('comanda-reporte-datos-2026-11-22.pdf')
+    expect(result.blob).toBeInstanceOf(Blob)
   })
 })
