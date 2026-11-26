@@ -29,7 +29,6 @@ function runTransaction(database, callback) {
 function insertInitialMovement(database, itemId, normalized, input, userId, timestamp) {
   if (normalized.initialStock <= 0) return
   if (input.highValue && !input.confirmedHighValue) throw new AppError(409, 'Confirma explícitamente el movimiento de un artículo de alto valor.', 'HIGH_VALUE_CONFIRMATION_REQUIRED')
-  if (input.expirationTracking && !input.expirationDate) throw new AppError(400, 'Este artículo requiere fecha de caducidad para su stock inicial.', 'EXPIRATION_REQUIRED')
   const lotId = input.expirationDate ? crypto.randomUUID() : null
   if (lotId) database.prepare('INSERT INTO inventory_lots (id, item_id, quantity, expiration_date, received_at) VALUES (?, ?, ?, ?, ?)').run(lotId, itemId, normalized.initialStock, input.expirationDate, timestamp)
   database.prepare(`INSERT INTO inventory_movements (id, item_id, lot_id, type, quantity, unit, reason, created_by, created_at,
@@ -66,6 +65,7 @@ export function createInventoryRouter(database) {
       const existing = database.prepare(`${itemQuery()} WHERE id = ?`).get(request.params.id)
       if (!existing) throw new AppError(404, 'No se encontró el artículo.', 'NOT_FOUND')
       const normalized = normalizeInventoryItemInput({ ...request.body, measurementFamily: request.body?.measurementFamily || measurementFamilyForBaseUnit(existing.baseUnit), initialStock: 0 })
+      const expirationTracking = request.body?.expirationTracking === undefined ? Boolean(existing.expirationTracking) : normalized.expirationTracking
       if (normalized.name !== existing.name && database.prepare('SELECT id FROM inventory_items WHERE name = ? COLLATE NOCASE AND id <> ?').get(normalized.name, existing.id)) throw new AppError(409, 'Ya existe un artículo con ese nombre.', 'DUPLICATE_INVENTORY_ITEM')
       if (normalized.baseUnit !== existing.baseUnit) {
         const referenced = database.prepare('SELECT (SELECT COUNT(*) FROM inventory_movements WHERE item_id = ?) + (SELECT COUNT(*) FROM recipe_ingredients WHERE item_id = ?) AS count').get(existing.id, existing.id).count
@@ -73,7 +73,7 @@ export function createInventoryRouter(database) {
       }
       database.prepare(`UPDATE inventory_items SET name = ?, type = ?, base_unit = ?, minimum_stock = ?, expiration_tracking = ?, high_value = ?, quantity_precision = ?,
         count_label_singular = ?, count_label_plural = ?, purchase_presentation_name = ?, purchase_presentation_quantity = ?, updated_at = ? WHERE id = ?`)
-        .run(normalized.name, normalized.type, normalized.baseUnit, normalized.minimumStock, normalized.expirationTracking ? 1 : 0, normalized.highValue ? 1 : 0, normalized.quantityPrecision, normalized.countLabelSingular, normalized.countLabelPlural, normalized.purchasePresentation?.name || null, normalized.purchasePresentation?.quantity || null, new Date().toISOString(), existing.id)
+        .run(normalized.name, normalized.type, normalized.baseUnit, normalized.minimumStock, expirationTracking ? 1 : 0, normalized.highValue ? 1 : 0, normalized.quantityPrecision, normalized.countLabelSingular, normalized.countLabelPlural, normalized.purchasePresentation?.name || null, normalized.purchasePresentation?.quantity || null, new Date().toISOString(), existing.id)
       response.json({ item: serializeItem(database, database.prepare(`${itemQuery()} WHERE id = ?`).get(existing.id)) })
     } catch (error) { next(error) }
   })
@@ -85,7 +85,6 @@ export function createInventoryRouter(database) {
       const item = { ...rawItem, baseUnit: rawItem.base_unit, quantityPrecision: rawItem.quantity_precision, purchasePresentation: rawItem.purchase_presentation_name ? { name: rawItem.purchase_presentation_name, quantity: rawItem.purchase_presentation_quantity } : null }
       const normalized = normalizeMovementInput(item, request.body)
       if (rawItem.high_value && !confirmedHighValue) throw new AppError(409, 'Confirma explícitamente el movimiento de un artículo de alto valor.', 'HIGH_VALUE_CONFIRMATION_REQUIRED')
-      if (request.body.type === 'entrada' && rawItem.expiration_tracking && !expirationDate) throw new AppError(400, 'Este artículo requiere fecha de caducidad.', 'EXPIRATION_REQUIRED')
       const movementId = crypto.randomUUID(); const timestamp = new Date().toISOString(); const lotId = request.body.type === 'entrada' && expirationDate ? crypto.randomUUID() : null
       if (lotId) database.prepare('INSERT INTO inventory_lots (id, item_id, quantity, expiration_date, received_at) VALUES (?, ?, ?, ?, ?)').run(lotId, itemId, normalized.quantity, expirationDate, timestamp)
       database.prepare(`INSERT INTO inventory_movements (id, item_id, lot_id, type, quantity, unit, reason, created_by, created_at,

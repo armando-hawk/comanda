@@ -128,6 +128,18 @@ describe('API de inventario', () => {
     expect(database.prepare('SELECT purchase_presentation_name AS name, purchase_presentation_quantity AS quantity, purchase_presentation_units AS units, quantity, unit FROM inventory_movements WHERE item_id = ? AND purchase_presentation_name IS NOT NULL').get(item.id)).toMatchObject({ name: 'Paquete', quantity: 20, units: 3, quantity: 60, unit: 'pza' })
   })
 
+  it('acepta entradas sin fecha para artículos con configuración histórica de caducidad', async () => {
+    const cookie = await setup()
+    const csrfToken = await csrfFor(cookie)
+    const now = new Date().toISOString()
+    database.prepare('INSERT INTO inventory_items (id, name, type, base_unit, minimum_stock, expiration_tracking, quantity_precision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('legacy-expiration', 'Artículo histórico', 'Ingrediente', 'g', 0, 1, 2, now, now)
+
+    const response = await fetch(`${baseUrl}/api/inventory/movements`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ itemId: 'legacy-expiration', type: 'entrada', quantity: 250, unit: 'g', reason: 'Entrada sin fecha' }) })
+
+    expect(response.status).toBe(201)
+    expect(database.prepare('SELECT expiration_tracking AS expirationTracking FROM inventory_items WHERE id = ?').get('legacy-expiration').expirationTracking).toBe(1)
+  })
+
   it('rechaza creación no autorizada y revierte un artículo si falla su stock inicial', async () => {
     const adminCookie = await setup()
     const csrfToken = await csrfFor(adminCookie)

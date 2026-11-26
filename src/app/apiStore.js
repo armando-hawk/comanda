@@ -51,6 +51,8 @@ export function createApiStore(apiClient = api) {
     confirmOrder(orderId) { return action(() => apiClient.confirmOrder(orderId), 'Orden confirmada y enviada a cocina.') },
     registerPayment(orderId, method) { return action(() => apiClient.registerPayment(orderId, { method }), 'Pago registrado.') },
     closeOrder(orderId) { return action(() => apiClient.closeOrder(orderId), 'Orden cerrada.') },
+    modifyOrder(orderId, amendment) { return action(() => apiClient.modifyOrder(orderId, amendment), 'Orden modificada.') },
+    cancelOrder(orderId, amendment) { return action(() => apiClient.cancelOrder(orderId, amendment), 'Orden cancelada.') },
     startKitchenOrder(orderId) { return action(() => apiClient.kitchenStart(orderId), 'Orden enviada a preparación.') },
     updateOrderStatus(orderId, status) { return action(() => status === 'en_preparacion' ? apiClient.kitchenStart(orderId) : apiClient.kitchenStatus(orderId, status), 'Estado actualizado.') },
     createUser(user) { return action(() => apiClient.createUser(user), 'Usuario creado.') },

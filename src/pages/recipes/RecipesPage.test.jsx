@@ -33,4 +33,12 @@ describe('recetas React', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar receta' }))
     await waitFor(() => expect(apiClient.saveRecipe).toHaveBeenCalledWith({ productId: 'p1', lines: [{ itemId: 'i1', quantity: 1, unit: 'kg' }] }))
   })
+
+  it('muestra etiquetas de conteo estáticas y elimina el panel duplicado de consumo', async () => {
+    const apiClient = apiFixture({ user: { id: 'admin', name: 'Admin', role: 'administrador' }, data: { products: [{ id: 'p1', name: 'Pan', priceMinor: 1000 }], items: [{ id: 'i1', name: 'Pan', type: 'Suministro', baseUnit: 'pza', unit: 'pza', measurementFamily: 'unidades', countLabelPlural: 'piezas', currentStock: 10, minimumStock: 1 }], recipes: [{ productId: 'p1', itemId: 'i1', quantity: 1, unit: 'pza' }] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><RecipesPage /></AppProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByLabelText('Cantidad 1')).toBeInTheDocument())
+    expect(screen.getByText('piezas')).toBeInTheDocument()
+    expect(screen.queryByText('Consumo de una orden')).not.toBeInTheDocument()
+  })
 })

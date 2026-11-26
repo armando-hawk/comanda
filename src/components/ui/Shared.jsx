@@ -14,7 +14,7 @@ export function PanelHeading({ title, description, action }) {
   return <div className="panel-heading"><div><h2>{title}</h2><p>{description}</p></div>{action}</div>
 }
 
-const statusLabels = { pendiente: 'Pendiente', en_preparacion: 'En preparación', listo: 'Listo', pagado: 'Pagado', cerrado: 'Cerrado', activo: 'Activo', autorizado: 'Autorizado', disponible: 'Disponible', bajo: 'Stock bajo', aprobada: 'Aprobada', rechazada: 'Rechazada' }
+const statusLabels = { pendiente: 'Pendiente', en_preparacion: 'En preparación', listo: 'Listo', pagado: 'Pagado', cerrado: 'Cerrado', cancelado: 'Cancelado', activo: 'Activo', autorizado: 'Autorizado', disponible: 'Disponible', bajo: 'Stock bajo', aprobada: 'Aprobada', rechazada: 'Rechazada' }
 export function StatusBadge({ status }) { return <span className={`status status-${status}`}>{statusLabels[status] || status}</span> }
 export { formatCurrency, formatInventoryQuantity, formatQuantity }
 

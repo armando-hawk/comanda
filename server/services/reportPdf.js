@@ -27,8 +27,27 @@ export function buildDatabaseReportData(database) {
     JOIN recipe_ingredients ON recipe_ingredients.recipe_id = recipes.id
     JOIN inventory_items ON inventory_items.id = recipe_ingredients.item_id
     ORDER BY products.name, inventory_items.name`).all()
-  const orders = database.prepare(`SELECT id, number, status, payment_status AS paymentStatus, subtotal_minor AS subtotalMinor,
-    discount_minor AS discountMinor, total_minor AS totalMinor, created_at AS createdAt FROM orders ORDER BY created_at DESC`).all()
+  const orders = database.prepare(`SELECT orders.id, orders.number,
+    CASE WHEN order_cancellations.order_id IS NULL THEN orders.status ELSE 'cancelado' END AS status,
+    orders.payment_status AS paymentStatus, orders.subtotal_minor AS subtotalMinor,
+    orders.discount_minor AS discountMinor, orders.total_minor AS totalMinor, orders.created_at AS createdAt,
+    order_cancellations.reason AS cancellationReason, order_cancellations.cancelled_at AS cancelledAt,
+    COALESCE(order_cancellations.inventory_restored, 0) AS inventoryRestored
+    FROM orders LEFT JOIN order_cancellations ON order_cancellations.order_id = orders.id ORDER BY orders.created_at DESC`).all()
+  const amendments = database.prepare(`SELECT order_amendments.order_id AS orderId, order_amendments.type, order_amendments.reason,
+    order_amendments.previous_total_minor AS previousTotalMinor, order_amendments.new_total_minor AS newTotalMinor,
+    order_amendments.created_at AS createdAt, users.name AS changedBy
+    FROM order_amendments JOIN users ON users.id = order_amendments.changed_by ORDER BY order_amendments.created_at ASC`).all()
+  const adjustments = database.prepare(`SELECT order_inventory_adjustments.order_id AS orderId, order_inventory_adjustments.type,
+    order_inventory_adjustments.quantity, order_inventory_adjustments.unit, inventory_items.name AS itemName,
+    order_inventory_adjustments.reason, order_inventory_adjustments.created_at AS createdAt
+    FROM order_inventory_adjustments JOIN inventory_items ON inventory_items.id = order_inventory_adjustments.item_id
+    ORDER BY order_inventory_adjustments.created_at ASC`).all()
+  orders.forEach((order) => {
+    order.inventoryRestored = Boolean(order.inventoryRestored)
+    order.amendments = amendments.filter((amendment) => amendment.orderId === order.id)
+    order.adjustments = adjustments.filter((adjustment) => adjustment.orderId === order.id)
+  })
   const payments = database.prepare(`SELECT payments.id, orders.number AS orderNumber, payments.method,
     payments.amount_minor AS amountMinor, users.name AS createdBy, payments.created_at AS createdAt
     FROM payments JOIN orders ON orders.id = payments.order_id JOIN users ON users.id = payments.created_by
@@ -126,11 +145,12 @@ export function createDatabaseReportPdf(database, generatedAt = new Date()) {
     { label: 'Instrucciones', value: (row) => row.instructions, width: 110 },
   ], report.recipes)
   drawSection(document, 'Pedidos', [
-    { label: 'Número', value: (row) => row.number, width: 70 },
-    { label: 'Estado', value: (row) => row.status, width: 110 },
-    { label: 'Pago', value: (row) => row.paymentStatus, width: 90 },
-    { label: 'Total', value: (row) => moneyText(row.totalMinor), width: 100 },
-    { label: 'Creado', value: (row) => dateText(row.createdAt), width: 140 },
+    { label: 'Número', value: (row) => row.number, width: 45 },
+    { label: 'Estado', value: (row) => row.status, width: 70 },
+    { label: 'Pago', value: (row) => row.paymentStatus, width: 55 },
+    { label: 'Total', value: (row) => moneyText(row.totalMinor), width: 75 },
+    { label: 'Cambios / compensaciones', value: (row) => { const changes = row.amendments.map((item) => `${item.type}: ${item.reason || 'sin motivo'} (${item.changedBy})`).join(' · '); const compensations = row.adjustments.map((item) => `${item.type} ${item.quantity}${item.unit} ${item.itemName}`).join(' · '); const cancellation = row.cancellationReason ? `Cancelada: ${row.cancellationReason}${row.inventoryRestored ? ' · inventario restaurado' : ''}` : ''; return [changes, compensations ? `Compensaciones: ${compensations}` : '', cancellation].filter(Boolean).join(' · ') || 'Sin cambios' }, width: 190 },
+    { label: 'Creado', value: (row) => dateText(row.createdAt), width: 76 },
   ], report.orders)
   drawSection(document, 'Pagos', [
     { label: 'Pedido', value: (row) => row.orderNumber, width: 80 },

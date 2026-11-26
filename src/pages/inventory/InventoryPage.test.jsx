@@ -46,4 +46,15 @@ describe('inventario React', () => {
     expect(screen.queryByRole('button', { name: 'Nuevo artículo' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Editar Pan' })).not.toBeInTheDocument()
   })
+
+  it('mantiene fuera del flujo activo los controles de caducidad', async () => {
+    const apiClient = apiFixture({ data: { items: [{ id: 'i1', name: 'Harina', type: 'Ingrediente', baseUnit: 'g', currentStock: 2, minimumStock: 0, quantityPrecision: 2, expirationTracking: true }] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><InventoryPage /></AppProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByText('Harina')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo artículo' }))
+    expect(screen.queryByText('Controlar caducidad')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Entrada' }))
+    expect(screen.queryByLabelText('Fecha de caducidad')).not.toBeInTheDocument()
+  })
 })

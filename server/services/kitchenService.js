@@ -5,10 +5,11 @@ function transaction(database, callback) { database.exec('BEGIN IMMEDIATE'); try
 
 export function getKitchenQueue(database) {
   const orderColumns = 'id, number, cashier_id AS cashierId, shift_id AS shiftId, payment_policy AS paymentPolicy, status, payment_status AS paymentStatus, subtotal_minor AS subtotalMinor, discount_minor AS discountMinor, total_minor AS totalMinor, notes, confirmed_at AS confirmedAt, kitchen_entry_at AS kitchenEntryAt, requeued_at AS requeuedAt, consumption_applied AS consumptionApplied, created_at AS createdAt, updated_at AS updatedAt'
-  const active = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status = 'en_preparacion' ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC`).all()
-  const pending = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status = 'pendiente' ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC`).all()
-  const completed = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status IN ('listo', 'cerrado') ORDER BY updated_at DESC LIMIT 20`).all()
-  const items = database.prepare('SELECT order_id AS orderId, product_id AS productId, product_name AS name, quantity, unit_price_minor AS priceMinor FROM order_items').all()
+  const notCancelled = 'NOT EXISTS (SELECT 1 FROM order_cancellations WHERE order_cancellations.order_id = orders.id)'
+  const active = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status = 'en_preparacion' AND ${notCancelled} ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC`).all()
+  const pending = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status = 'pendiente' AND ${notCancelled} ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC`).all()
+  const completed = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status IN ('listo', 'cerrado') AND ${notCancelled} ORDER BY updated_at DESC LIMIT 20`).all()
+  const items = database.prepare('SELECT order_id AS orderId, product_id AS productId, product_name AS name, quantity, unit_price_minor AS priceMinor FROM order_items WHERE active = 1').all()
   const addItems = (orders) => orders.map((order) => ({ ...order, items: items.filter((item) => item.orderId === order.id).map((item) => ({ ...item, price: item.priceMinor / 100 })) }))
   return { active: addItems(active), pending: addItems(pending), completed: addItems(completed) }
 }
@@ -16,9 +17,9 @@ export function getKitchenQueue(database) {
 export function startOrder(database, orderId, user) {
   return transaction(database, () => {
     const settings = database.prepare('SELECT kitchen_capacity AS capacity FROM restaurant_settings WHERE id = 1').get()
-    const active = database.prepare("SELECT COUNT(*) AS count FROM orders WHERE status = 'en_preparacion'").get().count
+    const active = database.prepare("SELECT COUNT(*) AS count FROM orders WHERE status = 'en_preparacion' AND NOT EXISTS (SELECT 1 FROM order_cancellations WHERE order_cancellations.order_id = orders.id)").get().count
     if (active >= settings.capacity) throw new AppError(409, 'La capacidad de cocina está completa.', 'KITCHEN_CAPACITY_REACHED')
-    const order = database.prepare("SELECT id, status FROM orders WHERE id = ? AND status = 'pendiente'").get(orderId)
+    const order = database.prepare("SELECT id, status FROM orders WHERE id = ? AND status = 'pendiente' AND NOT EXISTS (SELECT 1 FROM order_cancellations WHERE order_cancellations.order_id = orders.id)").get(orderId)
     if (!order) throw new AppError(409, 'La orden ya no está disponible para preparación.', 'ORDER_STATE_INVALID')
     const next = new Date().toISOString()
     database.prepare("UPDATE orders SET status = 'en_preparacion', kitchen_entry_at = ?, updated_at = ? WHERE id = ? AND status = 'pendiente'").run(next, next, orderId)
@@ -29,7 +30,7 @@ export function startOrder(database, orderId, user) {
 
 export function transitionOrder(database, orderId, nextStatus, user) {
   return transaction(database, () => {
-    const order = database.prepare('SELECT id, status FROM orders WHERE id = ?').get(orderId)
+    const order = database.prepare('SELECT id, status FROM orders WHERE id = ? AND NOT EXISTS (SELECT 1 FROM order_cancellations WHERE order_cancellations.order_id = orders.id)').get(orderId)
     if (!order) throw new AppError(404, 'No se encontró la orden.', 'NOT_FOUND')
     const allowed = { en_preparacion: ['listo'], listo: ['cerrado'] }
     if (!allowed[order.status]?.includes(nextStatus)) throw new AppError(409, 'La transición de estado no es válida.', 'ORDER_STATE_INVALID')

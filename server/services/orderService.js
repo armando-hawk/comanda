@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { AppError } from '../errors.js'
 import { convertUnit } from './units.js'
+import { getCurrentSnapshotRows, getOrderDetails, modifyOrder, cancelOrder } from './orderAmendmentService.js'
 
 function timestamp() { return new Date().toISOString() }
 
@@ -14,9 +15,15 @@ function getStock(database, itemId, baseUnit) {
 }
 
 function getRequirements(database, orderId) {
-  const rows = database.prepare('SELECT item_id AS itemId, item_name AS itemName, quantity, unit FROM order_recipe_snapshots WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)').all(orderId)
+  const rows = getCurrentSnapshotRows(database, orderId)
   const grouped = new Map()
-  rows.forEach((row) => { const current = grouped.get(row.itemId) || { ...row, quantity: 0 }; current.quantity += row.quantity; grouped.set(row.itemId, current) })
+  rows.forEach((row) => {
+    const item = database.prepare('SELECT base_unit AS baseUnit FROM inventory_items WHERE id = ?').get(row.itemId)
+    if (!item) throw new AppError(409, `El inventario de ${row.itemName || row.itemId} ya no existe.`, 'INVENTORY_ITEM_MISSING')
+    const current = grouped.get(row.itemId) || { ...row, quantity: 0, unit: item.baseUnit }
+    current.quantity += convertUnit(row.quantity, row.unit, item.baseUnit)
+    grouped.set(row.itemId, current)
+  })
   return [...grouped.values()]
 }
 
@@ -65,8 +72,11 @@ export function createOrder(database, input, user) {
 
 export function registerPayment(database, orderId, input, user) {
   return runTransaction(database, () => {
-    const order = database.prepare('SELECT id, total_minor AS totalMinor, payment_status AS paymentStatus FROM orders WHERE id = ?').get(orderId)
+    const order = database.prepare(`SELECT orders.id, orders.total_minor AS totalMinor, orders.payment_status AS paymentStatus,
+      order_cancellations.order_id AS cancelledOrderId
+      FROM orders LEFT JOIN order_cancellations ON order_cancellations.order_id = orders.id WHERE orders.id = ?`).get(orderId)
     if (!order) throw new AppError(404, 'No se encontró la orden.', 'NOT_FOUND')
+    if (order.cancelledOrderId) throw new AppError(409, 'La orden está cancelada y no admite pagos.', 'ORDER_CANCELLED')
     if (order.paymentStatus === 'pagado') return { ok: true, alreadyPaid: true }
     if (!input.method?.trim()) throw new AppError(400, 'Selecciona un método de pago.', 'VALIDATION_ERROR')
     database.prepare('INSERT INTO payments (id, order_id, method, amount_minor, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(crypto.randomUUID(), order.id, input.method.trim(), order.totalMinor, user.id, timestamp())
@@ -77,8 +87,12 @@ export function registerPayment(database, orderId, input, user) {
 
 export function confirmOrder(database, orderId, user) {
   return runTransaction(database, () => {
-    const order = database.prepare('SELECT id, number, status, payment_policy AS paymentPolicy, payment_status AS paymentStatus, consumption_applied AS consumptionApplied FROM orders WHERE id = ?').get(orderId)
+    const order = database.prepare(`SELECT orders.id, orders.number, orders.status, orders.payment_policy AS paymentPolicy,
+      orders.payment_status AS paymentStatus, orders.consumption_applied AS consumptionApplied,
+      order_cancellations.order_id AS cancelledOrderId
+      FROM orders LEFT JOIN order_cancellations ON order_cancellations.order_id = orders.id WHERE orders.id = ?`).get(orderId)
     if (!order) throw new AppError(404, 'No se encontró la orden.', 'NOT_FOUND')
+    if (order.cancelledOrderId) throw new AppError(409, 'La orden está cancelada y no puede confirmarse.', 'ORDER_CANCELLED')
     if (order.consumptionApplied) return { id: order.id, status: order.status, alreadyConfirmed: true }
     if (order.paymentPolicy === 'before_preparation' && order.paymentStatus !== 'pagado') throw new AppError(409, 'Registra el pago antes de enviar la orden a cocina.', 'PAYMENT_REQUIRED')
     ensureOrderRequirements(database, orderId)
@@ -96,8 +110,11 @@ export function confirmOrder(database, orderId, user) {
 
 export function closeOrder(database, orderId, user) {
   return runTransaction(database, () => {
-    const order = database.prepare('SELECT id, status, payment_status AS paymentStatus FROM orders WHERE id = ?').get(orderId)
+    const order = database.prepare(`SELECT orders.id, orders.status, orders.payment_status AS paymentStatus,
+      order_cancellations.order_id AS cancelledOrderId
+      FROM orders LEFT JOIN order_cancellations ON order_cancellations.order_id = orders.id WHERE orders.id = ?`).get(orderId)
     if (!order) throw new AppError(404, 'No se encontró la orden.', 'NOT_FOUND')
+    if (order.cancelledOrderId) throw new AppError(409, 'La orden está cancelada y no puede cerrarse.', 'ORDER_CANCELLED')
     if (order.status === 'cerrado') return { id: order.id, status: 'cerrado', alreadyClosed: true }
     if (order.status !== 'listo' || order.paymentStatus !== 'pagado') throw new AppError(409, 'La orden debe estar lista y pagada antes de cerrarse.', 'ORDER_STATE_INVALID')
     const next = timestamp()
@@ -106,3 +123,5 @@ export function closeOrder(database, orderId, user) {
     return { id: order.id, status: 'cerrado', alreadyClosed: false }
   })
 }
+
+export { getOrderDetails, modifyOrder, cancelOrder }
