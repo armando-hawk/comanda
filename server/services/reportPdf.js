@@ -9,6 +9,7 @@ const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
 const textOrDash = (value) => value === null || value === undefined || value === '' ? '—' : String(value)
 const dateText = (value) => value ? new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '—'
 const moneyText = (minor) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(minor || 0) / 100)
+const inventoryUnitLabel = (row, quantity, unit = row.baseUnit) => unit === 'pza' ? (Math.abs(Number(quantity)) === 1 ? (row.countLabelSingular || 'pieza') : (row.countLabelPlural || 'piezas')) : unit
 
 export function buildDatabaseReportData(database) {
   const users = database.prepare(`SELECT users.id, users.name, roles.name AS role, users.active, users.created_at AS createdAt
@@ -16,9 +17,12 @@ export function buildDatabaseReportData(database) {
   const catalog = database.prepare(`SELECT products.id, products.name, categories.name AS category, products.price_minor AS priceMinor,
     products.available, products.description FROM products JOIN categories ON categories.id = products.category_id ORDER BY categories.name, products.name`).all().map((product) => ({ ...product, available: Boolean(product.available) }))
   const inventory = database.prepare(`SELECT id, name, type, base_unit AS baseUnit, minimum_stock AS minimumStock,
-    quantity_precision AS quantityPrecision, updated_at AS updatedAt FROM inventory_items ORDER BY name`).all().map((item) => ({ ...item, currentStock: stockFor(database, item) }))
+    quantity_precision AS quantityPrecision, count_label_singular AS countLabelSingular, count_label_plural AS countLabelPlural,
+    purchase_presentation_name AS purchasePresentationName, purchase_presentation_quantity AS purchasePresentationQuantity,
+    updated_at AS updatedAt FROM inventory_items ORDER BY name`).all().map((item) => ({ ...item, currentStock: stockFor(database, item), purchasePresentation: item.purchasePresentationName ? { name: item.purchasePresentationName, quantity: item.purchasePresentationQuantity } : null }))
   const recipes = database.prepare(`SELECT recipes.id, products.name AS productName, recipe_ingredients.item_id AS itemId,
-    inventory_items.name AS itemName, recipe_ingredients.quantity, recipe_ingredients.unit, recipes.instructions
+    inventory_items.name AS itemName, inventory_items.base_unit AS baseUnit, inventory_items.count_label_singular AS countLabelSingular,
+    inventory_items.count_label_plural AS countLabelPlural, recipe_ingredients.quantity, recipe_ingredients.unit, recipes.instructions
     FROM recipes JOIN products ON products.id = recipes.product_id
     JOIN recipe_ingredients ON recipe_ingredients.recipe_id = recipes.id
     JOIN inventory_items ON inventory_items.id = recipe_ingredients.item_id
@@ -33,8 +37,11 @@ export function buildDatabaseReportData(database) {
     shifts.ends_at AS endsAt, COUNT(orders.id) AS orderCount, COALESCE(SUM(orders.total_minor), 0) AS totalMinor
     FROM shifts JOIN users ON users.id = shifts.cashier_id LEFT JOIN orders ON orders.shift_id = shifts.id
     GROUP BY shifts.id ORDER BY shifts.created_at DESC`).all()
-  const movements = database.prepare(`SELECT inventory_movements.id, inventory_items.name AS itemName, inventory_movements.type,
+  const movements = database.prepare(`SELECT inventory_movements.id, inventory_items.name AS itemName, inventory_items.base_unit AS baseUnit,
+    inventory_items.count_label_singular AS countLabelSingular, inventory_items.count_label_plural AS countLabelPlural, inventory_movements.type,
     inventory_movements.quantity, inventory_movements.unit, inventory_movements.reason, inventory_movements.order_id AS orderId,
+    inventory_movements.purchase_presentation_name AS purchasePresentationName, inventory_movements.purchase_presentation_quantity AS purchasePresentationQuantity,
+    inventory_movements.purchase_presentation_units AS purchasePresentationUnits,
     inventory_movements.created_at AS createdAt FROM inventory_movements JOIN inventory_items ON inventory_items.id = inventory_movements.item_id
     ORDER BY inventory_movements.created_at DESC`).all()
 
@@ -108,14 +115,14 @@ export function createDatabaseReportPdf(database, generatedAt = new Date()) {
   drawSection(document, 'Inventario', [
     { label: 'Artículo', value: (row) => row.name, width: 150 },
     { label: 'Tipo', value: (row) => row.type, width: 90 },
-    { label: 'Stock actual', value: (row) => `${row.currentStock} ${row.baseUnit}`, width: 110 },
-    { label: 'Mínimo', value: (row) => `${row.minimumStock} ${row.baseUnit}`, width: 100 },
+    { label: 'Stock actual', value: (row) => `${row.currentStock} ${inventoryUnitLabel(row, row.currentStock)}`, width: 110 },
+    { label: 'Mínimo', value: (row) => `${row.minimumStock} ${inventoryUnitLabel(row, row.minimumStock)}`, width: 100 },
     { label: 'Unidad base', value: (row) => row.baseUnit, width: 60 },
   ], report.inventory)
   drawSection(document, 'Recetas', [
     { label: 'Producto', value: (row) => row.productName, width: 150 },
     { label: 'Ingrediente', value: (row) => row.itemName, width: 150 },
-    { label: 'Cantidad', value: (row) => `${row.quantity} ${row.unit}`, width: 100 },
+    { label: 'Cantidad', value: (row) => `${row.quantity} ${inventoryUnitLabel(row, row.quantity, row.unit)}${row.purchasePresentationName ? ` (${row.purchasePresentationUnits} ${row.purchasePresentationName})` : ''}`, width: 100 },
     { label: 'Instrucciones', value: (row) => row.instructions, width: 110 },
   ], report.recipes)
   drawSection(document, 'Pedidos', [

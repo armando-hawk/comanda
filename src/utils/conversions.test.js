@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areCompatibleUnits, convertUnit } from './conversions'
+import { areCompatibleUnits, convertUnit, unitOptionsForItem } from './conversions'
 import { calculateOrderConsumption, hasConsumptionBeenApplied } from './inventory'
 
 describe('conversiones y consumo', () => {
@@ -27,6 +27,11 @@ describe('conversiones y consumo', () => {
     expect(() => convertUnit(1, 'kg', 'ml')).toThrow('No se puede convertir')
     expect(areCompatibleUnits('kg', 'g')).toBe(true)
     expect(areCompatibleUnits('kg', 'ml')).toBe(false)
+  })
+
+  it('ofrece piezas con la etiqueta personalizada del artículo', () => {
+    expect(unitOptionsForItem({ unit: 'pza', countLabelPlural: 'rebanadas' })).toEqual([{ value: 'pza', label: 'rebanadas' }])
+    expect(areCompatibleUnits('pza', 'pieza')).toBe(true)
   })
 
   it('previene descuentos duplicados para una orden confirmada', () => {

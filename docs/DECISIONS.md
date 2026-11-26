@@ -38,3 +38,11 @@ SQLite es la base definida para esta fase. Las migraciones son idempotentes y el
 La autenticación usa hashes bcrypt, sesiones server-side persistidas en SQLite, cookies HttpOnly/SameSite y autorización por rol en cada ruta protegida. La pantalla de acceso no guarda credenciales en LocalStorage.
 
 Los descuentos se almacenan en la orden para mostrar el total de caja, pero no participan en el cálculo de consumo de recetas.
+
+## Artículos, unidades y presentaciones V1.2
+
+Se conservan los tipos `Ingrediente` y `Suministro` en el mismo inventario. Cada artículo elige una familia: peso (`g`), volumen (`ml`) o unidades (`pza`). Las etiquetas como “rebanadas” y “tiras” son sólo presentación humana de la unidad de conteo específica del artículo; no se convierten entre artículos ni se inventan densidades.
+
+Se permite una sola presentación de compra predeterminada por artículo. Su equivalencia se valida dentro de la familia y se normaliza a la unidad base. Los movimientos guardan el nombre, factor y número de presentaciones recibidas para conservar el significado histórico. La receta sigue expresando el consumo real y `confirmOrder` continúa siendo el único punto transaccional de deducción.
+
+La migración de metadatos es aditiva y usa defaults compatibles. No se modifican cantidades, recetas, pedidos, usuarios ni movimientos existentes. La copia de seguridad operativa debe hacerse con Express detenido, copiando SQLite y sus archivos auxiliares antes de ejecutar la migración.

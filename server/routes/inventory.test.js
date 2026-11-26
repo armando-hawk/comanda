@@ -37,6 +37,11 @@ describe('API de inventario', () => {
     database.prepare('INSERT INTO inventory_movements (id, item_id, type, quantity, unit, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, itemId, 'entrada', quantity, unit, 'Prueba aislada', new Date().toISOString())
   }
 
+  async function csrfFor(cookie) {
+    const response = await fetch(`${baseUrl}/api/auth/csrf`, { headers: { cookie } })
+    return (await response.json()).csrfToken
+  }
+
   it('calcula stock en la unidad base real de gramos, kilogramos, mililitros, litros y piezas', async () => {
     const cookie = await setup()
     insertItem('grams', 'Harina gramos', 'g'); insertMovement('grams-movement', 'grams', 2, 'kg')
@@ -95,5 +100,57 @@ describe('API de inventario', () => {
     const forbidden = await fetch(`${baseUrl}/api/inventory/movements`, { method: 'POST', headers: { cookie: cashierCookie, 'content-type': 'application/json' }, body: JSON.stringify({ itemId: 'protected-item', type: 'entrada', quantity: 1, unit: 'L' }) })
     expect(forbidden.status).toBe(403)
     expect((await forbidden.json()).error.code).toBe('FORBIDDEN')
+  })
+
+  it('crea un artículo de conteo y su stock inicial de forma atómica', async () => {
+    const cookie = await setup()
+    const csrfToken = await csrfFor(cookie)
+    const response = await fetch(`${baseUrl}/api/inventory/items`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Queso rebanado', type: 'Ingrediente', measurementFamily: 'unidades', countLabelSingular: 'rebanada', countLabelPlural: 'rebanadas', initialStock: 20, minimumStock: 5, purchasePresentation: { name: 'Paquete', quantity: 20, unit: 'pza' } }) })
+    const payload = await response.json()
+
+    expect(response.status).toBe(201)
+    expect(payload.item).toMatchObject({ name: 'Queso rebanado', type: 'Ingrediente', baseUnit: 'pza', countLabelPlural: 'rebanadas', currentStock: 20 })
+    expect(database.prepare('SELECT COUNT(*) AS count FROM inventory_movements WHERE item_id = ?').get(payload.item.id).count).toBe(1)
+  })
+
+  it('normaliza entradas por presentación y mantiene disponible la entrada directa', async () => {
+    const cookie = await setup()
+    const csrfToken = await csrfFor(cookie)
+    const created = await fetch(`${baseUrl}/api/inventory/items`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Queso', type: 'Ingrediente', measurementFamily: 'unidades', countLabelSingular: 'rebanada', countLabelPlural: 'rebanadas', purchasePresentation: { name: 'Paquete', quantity: 20, unit: 'pza' } }) })
+    const item = (await created.json()).item
+    const packageEntry = await fetch(`${baseUrl}/api/inventory/movements`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ itemId: item.id, type: 'entrada', quantity: 3, purchasePresentation: true, reason: 'Compra semanal' }) })
+    const directEntry = await fetch(`${baseUrl}/api/inventory/movements`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ itemId: item.id, type: 'entrada', quantity: 2, unit: 'pza', reason: 'Ajuste manual' }) })
+    const inventory = await fetch(`${baseUrl}/api/inventory`, { headers: { cookie } })
+
+    expect(packageEntry.status).toBe(201)
+    expect(directEntry.status).toBe(201)
+    expect((await inventory.json()).items.find((entry) => entry.id === item.id)).toMatchObject({ currentStock: 62, purchasePresentation: { name: 'Paquete', quantity: 20 } })
+    expect(database.prepare('SELECT purchase_presentation_name AS name, purchase_presentation_quantity AS quantity, purchase_presentation_units AS units, quantity, unit FROM inventory_movements WHERE item_id = ? AND purchase_presentation_name IS NOT NULL').get(item.id)).toMatchObject({ name: 'Paquete', quantity: 20, units: 3, quantity: 60, unit: 'pza' })
+  })
+
+  it('rechaza creación no autorizada y revierte un artículo si falla su stock inicial', async () => {
+    const adminCookie = await setup()
+    const csrfToken = await csrfFor(adminCookie)
+    const failed = await fetch(`${baseUrl}/api/inventory/items`, { method: 'POST', headers: { cookie: adminCookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Artículo de alto valor', type: 'Suministro', measurementFamily: 'peso', initialStock: 10, highValue: true }) })
+    const count = database.prepare("SELECT COUNT(*) AS count FROM inventory_items WHERE name = 'Artículo de alto valor'").get().count
+
+    const now = new Date().toISOString()
+    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('cashier-create', 'Cajero', 'cashier-create@test.local', hashPassword('una-clave-cajero-123'), 'cajero', now, now)
+    const login = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'cashier-create@test.local', password: 'una-clave-cajero-123' }) })
+    const forbidden = await fetch(`${baseUrl}/api/inventory/items`, { method: 'POST', headers: { cookie: login.headers.get('set-cookie'), 'content-type': 'application/json' }, body: JSON.stringify({ name: 'No permitido', type: 'Ingrediente', measurementFamily: 'peso' }) })
+
+    expect(failed.status).toBe(409)
+    expect((await failed.json()).error.code).toBe('HIGH_VALUE_CONFIRMATION_REQUIRED')
+    expect(count).toBe(0)
+    expect(forbidden.status).toBe(403)
+  })
+
+  it('no permite cambiar la familia de un artículo con historial', async () => {
+    const cookie = await setup()
+    const csrfToken = await csrfFor(cookie)
+    insertItem('immutable', 'Harina histórica', 'g'); insertMovement('immutable-movement', 'immutable', 100, 'g')
+    const response = await fetch(`${baseUrl}/api/inventory/items/immutable`, { method: 'PUT', headers: { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Harina histórica', type: 'Ingrediente', measurementFamily: 'volumen', minimumStock: 0 }) })
+    expect(response.status).toBe(409)
+    expect((await response.json()).error.code).toBe('INVENTORY_FAMILY_LOCKED')
   })
 })

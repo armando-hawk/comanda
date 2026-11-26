@@ -23,4 +23,14 @@ describe('recetas React', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar receta' }))
     await waitFor(() => expect(apiClient.saveRecipe).toHaveBeenCalledWith({ productId: 'p1', lines: [{ itemId: 'i1', quantity: 180, unit: 'g' }] }))
   })
+
+  it('muestra y conserva una unidad compatible distinta de la unidad base', async () => {
+    const apiClient = apiFixture({ user: { id: 'admin', name: 'Admin', role: 'administrador' }, data: { products: [{ id: 'p1', name: 'Sopa', priceMinor: 10000 }], items: [{ id: 'i1', name: 'Harina', type: 'Ingrediente', baseUnit: 'g', unit: 'g', currentStock: 1000, minimumStock: 100 }], recipes: [{ productId: 'p1', itemId: 'i1', quantity: 1, unit: 'kg' }] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><RecipesPage /></AppProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Sopa' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByLabelText('Cantidad 1')).toBeInTheDocument())
+    expect(screen.getByRole('option', { name: 'kg' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar receta' }))
+    await waitFor(() => expect(apiClient.saveRecipe).toHaveBeenCalledWith({ productId: 'p1', lines: [{ itemId: 'i1', quantity: 1, unit: 'kg' }] }))
+  })
 })

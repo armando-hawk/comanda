@@ -73,6 +73,14 @@ Los datos operativos se almacenan en SQLite detrás de la API. LocalStorage se r
 
 La confirmación de una orden calcula y agrupa los ingredientes de su receta, valida existencias y crea movimientos de salida una sola vez. Las unidades compatibles son kg/g, L/ml y pieza; no se convierten masa y volumen. Cocina sólo cambia estados. Cancelaciones y devoluciones requieren una política de auditoría para una fase posterior.
 
+### Inventario V1.2
+
+En **Inventario**, Administración puede crear o editar artículos como **Ingrediente** o **Suministro**. La familia de medición define la unidad base: `g` para peso, `ml` para volumen y `pza` para conteo. Los artículos de conteo pueden mostrar etiquetas propias, por ejemplo **rebanadas**, sin cambiar la aritmética interna.
+
+Cada artículo puede tener una presentación de compra opcional, como un saco de 25 kg, una botella de 900 ml o un paquete de 20 rebanadas. La equivalencia se valida y se guarda normalizada a la unidad base. Una entrada puede capturarse directamente en una unidad compatible o por número de presentaciones; el historial conserva el nombre, la equivalencia y las unidades recibidas. Las recetas siempre consumen cantidades reales, no presentaciones.
+
+Los controles de cantidad suben y bajan de uno en uno. El personal todavía puede escribir decimales válidos para peso y volumen; las unidades de conteo y sus presentaciones sólo aceptan enteros. Los movimientos y el stock inicial se validan en el servidor, y un fallo en el stock inicial revierte la creación completa del artículo.
+
 Administración opera como superusuario operativo: puede crear pedidos sin turno y sus órdenes conservan `shift_id` nulo; los cajeros continúan requiriendo un turno activo. Administración también puede desactivar cuentas de cajero, cocina u otro administrador sin borrar su historial; el servidor invalida las sesiones de la cuenta desactivada y protege la última cuenta administrativa activa. Cocina consulta recetas en modo lectura y caja no solicita recetas durante el inicio de sesión del cajero.
 
 ## Estado de migración
@@ -84,3 +92,5 @@ La API SQLite, autenticación, autorización y servicios transaccionales están 
 No incluye pasarelas de pago, facturación, proveedores avanzados, múltiples sucursales, PWA, modo offline, cancelaciones o devoluciones. La autenticación incluida es para el servidor local/de desarrollo y debe desplegarse detrás de HTTPS con un `SESSION_SECRET` fuerte en producción.
 
 Para respaldar la base local, detén el servidor y copia `server/data/comanda.sqlite` junto con sus archivos auxiliares `-wal`/`-shm` si existen. No se ejecuta una migración destructiva ni un seed automático al iniciar.
+
+La migración `003_inventory_item_metadata.sql` agrega etiquetas de conteo y metadatos de presentaciones con valores predeterminados compatibles. Antes de aplicarla a una base operativa, detén Express, realiza una copia consistente de `comanda.sqlite` y conserva también `comanda.sqlite-wal` y `comanda.sqlite-shm` si existen. La migración es versionada e idempotente; no reinicia, resembra ni modifica cantidades existentes.

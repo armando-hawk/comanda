@@ -29,4 +29,14 @@ describe('cliente API y CSRF', () => {
     expect(result.filename).toBe('comanda-reporte-datos-2026-11-22.pdf')
     expect(result.blob).toBeInstanceOf(Blob)
   })
+
+  it('envía la creación y edición de artículos al contrato de inventario', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response(201, { item: { id: 'item-1' } }))
+    await expect(api.createInventoryItem({ name: 'Rebanadas', type: 'Ingrediente', measurementFamily: 'unidades' })).resolves.toEqual({ item: { id: 'item-1' } })
+    await expect(api.updateInventoryItem('item-1', { name: 'Rebanadas de queso', type: 'Ingrediente', measurementFamily: 'unidades' })).resolves.toEqual({ item: { id: 'item-1' } })
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/inventory/items')
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/inventory/items/item-1')
+    expect(fetchMock.mock.calls[1][1].method).toBe('PUT')
+  })
 })

@@ -1,4 +1,5 @@
 import { getInventoryStatus, getStockByItem } from './inventory'
+import { areCompatibleUnits } from './conversions'
 
 export function getCategories(products = []) {
   return [...new Set(products.map((product) => product.category?.trim()).filter(Boolean))]
@@ -13,7 +14,8 @@ export function validateRecipeLines(lines = [], ingredients = []) {
     const quantity = Number(line.quantity)
     if (!item) errors.push({ index, field: 'itemId', message: 'Selecciona un artículo registrado en inventario.' })
     if (!Number.isFinite(quantity) || quantity <= 0) errors.push({ index, field: 'quantity', message: 'La cantidad debe ser mayor que cero.' })
-    if (item && line.unit !== item.unit) errors.push({ index, field: 'unit', message: `Usa la unidad compatible: ${item.unit}.` })
+    if (item && !areCompatibleUnits(line.unit, item.unit)) errors.push({ index, field: 'unit', message: `Usa una unidad compatible con ${item.unit}.` })
+    if ((item?.unit === 'pza' || item?.unit === 'pieza') && !Number.isInteger(quantity)) errors.push({ index, field: 'quantity', message: 'Las unidades de conteo deben ser enteras.' })
     if (line.itemId && seen.has(line.itemId)) errors.push({ index, field: 'itemId', message: 'Este artículo ya está agregado a la receta.' })
     if (line.itemId) seen.add(line.itemId)
   })

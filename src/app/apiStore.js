@@ -44,6 +44,8 @@ export function createApiStore(apiClient = api) {
     updateCategory(previous, next) { const category = state.data.categoryRecords.find((item) => item.name === previous); return action(() => apiClient.updateCategory(category?.id || previous, next), 'Categoría actualizada.') },
     deleteCategory(name) { const category = state.data.categoryRecords.find((item) => item.name === name); return action(() => apiClient.deleteCategory(category?.id || name), 'Categoría eliminada.') },
     saveRecipe(productId, lines) { return action(() => apiClient.saveRecipe({ productId, lines }), 'Receta guardada.') },
+    createInventoryItem(item) { return action(() => apiClient.createInventoryItem(item), 'Artículo creado correctamente.') },
+    updateInventoryItem(id, item) { return action(() => apiClient.updateInventoryItem(id, item), 'Artículo actualizado.') },
     addMovement(movement) { return action(() => apiClient.addMovement(movement), 'Movimiento registrado.') },
     createOrder(items, notes, discount = 0) { return action(() => apiClient.createOrder({ items, notes, discountMinor: Math.round(discount * 100) }), 'Orden creada.') },
     confirmOrder(orderId) { return action(() => apiClient.confirmOrder(orderId), 'Orden confirmada y enviada a cocina.') },

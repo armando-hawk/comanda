@@ -42,6 +42,21 @@ describe('ordenes e inventario atómico', () => {
     expect(database.prepare("SELECT COUNT(*) AS count FROM inventory_movements WHERE type = 'salida'").get().count).toBe(0)
   })
 
+  it('consume existencias de conteo provenientes de una presentación sin duplicar la salida', () => {
+    database = fixture()
+    const now = new Date().toISOString()
+    database.prepare('INSERT INTO inventory_items (id, name, type, base_unit, minimum_stock, count_label_singular, count_label_plural, purchase_presentation_name, purchase_presentation_quantity, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('slices', 'Queso rebanado', 'Ingrediente', 'pza', 0, 'rebanada', 'rebanadas', 'Paquete', 20, now, now)
+    database.prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ?').run('recipe')
+    database.prepare('INSERT INTO recipe_ingredients (recipe_id, item_id, quantity, unit) VALUES (?, ?, ?, ?)').run('recipe', 'slices', 2, 'pza')
+    database.prepare('INSERT INTO inventory_movements (id, item_id, type, quantity, unit, reason, purchase_presentation_name, purchase_presentation_quantity, purchase_presentation_units, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('package-entry', 'slices', 'entrada', 60, 'pza', 'Compra semanal', 'Paquete', 20, 3, now)
+    const user = { id: 'cashier', role: 'cajero' }
+    const order = createOrder(database, { items: [{ productId: 'prod', quantity: 3 }] }, user)
+    confirmOrder(database, order.id, user)
+    confirmOrder(database, order.id, user)
+    expect(database.prepare("SELECT SUM(quantity) AS quantity FROM inventory_movements WHERE item_id = 'slices' AND type = 'salida'").get().quantity).toBe(6)
+    expect(database.prepare("SELECT COUNT(*) AS count FROM inventory_movements WHERE item_id = 'slices' AND type = 'salida'").get().count).toBe(1)
+  })
+
   it('permite al administrador crear pedidos sin turno y conserva shift_id nulo', () => {
     database = fixture()
     const now = new Date().toISOString()

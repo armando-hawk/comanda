@@ -24,4 +24,26 @@ describe('inventario React', () => {
     expect(screen.queryByRole('button', { name: 'Registrar movimiento' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Entrada' })).toHaveClass('button-primary')
   })
+
+  it('permite al administrador crear un artículo con familia y presentación de compra', async () => {
+    const apiClient = apiFixture({ data: { items: [] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><InventoryPage /></AppProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Nuevo artículo' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo artículo' }))
+    fireEvent.change(screen.getByLabelText('Nombre del artículo'), { target: { value: 'Queso rebanado' } })
+    fireEvent.change(screen.getByLabelText('Familia de medición'), { target: { value: 'unidades' } })
+    fireEvent.click(screen.getByLabelText('Configurar presentación de compra'))
+    fireEvent.change(screen.getByLabelText('Nombre de presentación'), { target: { value: 'Paquete' } })
+    fireEvent.change(screen.getByLabelText('Equivalencia de compra'), { target: { value: '20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear artículo' }))
+    await waitFor(() => expect(apiClient.createInventoryItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Queso rebanado', measurementFamily: 'unidades', purchasePresentation: { name: 'Paquete', quantity: 20, unit: 'pza' } })))
+  })
+
+  it('oculta la creación y edición de artículos para el cajero', async () => {
+    const apiClient = apiFixture({ user: { id: 'cashier', name: 'Cajero', role: 'cajero' }, data: { items: [{ id: 'i1', name: 'Pan', type: 'Ingrediente', baseUnit: 'pza', currentStock: 2, minimumStock: 8, quantityPrecision: 0 }] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><InventoryPage /></AppProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByText('Pan')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Nuevo artículo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar Pan' })).not.toBeInTheDocument()
+  })
 })

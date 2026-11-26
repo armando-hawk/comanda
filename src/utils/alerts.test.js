@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { getOperationalAlerts } from './alerts'
+import { validateRecipeLines } from './alerts'
 
-describe('alertas operativas', () => {
-  it('prioriza y deduplica pedidos, stock y recetas incompletas', () => {
-    const alerts = getOperationalAlerts({
-      products: [{ id: 'p1', name: 'Producto sin receta' }],
-      ingredients: [{ id: 'i1', name: 'Harina', minStock: 5, stock: 0, type: 'Ingrediente', unit: 'g' }],
-      recipes: {},
-      orders: [{ id: 'o1', number: '1', status: 'pendiente' }, { id: 'o2', number: '2', status: 'pendiente' }],
-      movements: [],
-    })
-    expect(alerts.map((alert) => alert.type)).toEqual(['pedido', 'stock', 'receta'])
-    expect(alerts[0].count).toBe(2)
+describe('validación de recetas', () => {
+  it('acepta una unidad compatible y rechaza fracciones de conteo', () => {
+    const ingredients = [{ id: 'flour', unit: 'g' }, { id: 'slice', unit: 'pza' }]
+    expect(validateRecipeLines([{ itemId: 'flour', quantity: 1, unit: 'kg' }], ingredients)).toEqual([])
+    expect(validateRecipeLines([{ itemId: 'slice', quantity: 1.5, unit: 'pza' }], ingredients)).toEqual([expect.objectContaining({ field: 'quantity' })])
   })
 })

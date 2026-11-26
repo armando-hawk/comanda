@@ -42,6 +42,8 @@ describe('exportación PDF de datos', () => {
     const now = new Date().toISOString()
     database.prepare('INSERT INTO inventory_items (id, name, type, base_unit, minimum_stock, quantity_precision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('flour', 'Harina real', 'Ingrediente', 'g', 100, 2, now, now)
     database.prepare('INSERT INTO inventory_movements (id, item_id, type, quantity, unit, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('movement', 'flour', 'entrada', 2, 'kg', 'Carga real', now)
+    database.prepare('INSERT INTO inventory_items (id, name, type, base_unit, minimum_stock, count_label_singular, count_label_plural, purchase_presentation_name, purchase_presentation_quantity, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('slices', 'Queso rebanado', 'Ingrediente', 'pza', 2, 'rebanada', 'rebanadas', 'Paquete', 20, now, now)
+    database.prepare('INSERT INTO inventory_movements (id, item_id, type, quantity, unit, reason, purchase_presentation_name, purchase_presentation_quantity, purchase_presentation_units, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('slice-movement', 'slices', 'entrada', 60, 'pza', 'Compra semanal', 'Paquete', 20, 3, now)
     const before = database.prepare('SELECT COUNT(*) AS count FROM inventory_movements').get().count
     const cookie = await login('admin@test.local', 'una-clave-segura-123')
 
@@ -58,6 +60,8 @@ describe('exportación PDF de datos', () => {
 
     const report = buildDatabaseReportData(database)
     expect(report.inventory).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Harina real', currentStock: 2000, baseUnit: 'g' })]))
+    expect(report.inventory).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Queso rebanado', currentStock: 60, countLabelPlural: 'rebanadas', purchasePresentation: { name: 'Paquete', quantity: 20 } })]))
+    expect(report.movements).toEqual(expect.arrayContaining([expect.objectContaining({ itemName: 'Queso rebanado', purchasePresentationName: 'Paquete', purchasePresentationUnits: 3 })]))
     expect(Object.keys(report).sort()).toEqual(['catalog', 'inventory', 'movements', 'orders', 'payments', 'recipes', 'shifts', 'summary', 'users'])
     expect(report.users[0]).not.toHaveProperty('email')
     expect(JSON.stringify(report)).not.toContain('password_hash')

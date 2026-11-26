@@ -11,7 +11,8 @@ describe('administración React', () => {
     apiClient.deactivateUser.mockResolvedValue({ user: { id: 'kitchen', active: false } })
     render(<MemoryRouter><AppProvider apiClient={apiClient}><AdministrationPage /></AppProvider></MemoryRouter>)
     await waitFor(() => expect(screen.getByText('Cocina')).toBeInTheDocument())
-    expect(screen.getByText('cocina@test.local · Cocina')).toBeInTheDocument()
+    expect(screen.getByText('cocina@test.local')).toBeInTheDocument()
+    expect(screen.getByText('Cocina', { selector: 'small' })).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Desactivar' })[0])
     expect(screen.getByRole('dialog')).toHaveTextContent('sin borrar su historial')
     fireEvent.click(screen.getByRole('button', { name: 'Desactivar cuenta' }))
@@ -21,7 +22,7 @@ describe('administración React', () => {
   it('no muestra acción de desactivación para la propia cuenta', async () => {
     const apiClient = apiFixture({ user: { id: 'admin', name: 'Admin', role: 'administrador' }, data: { users: [{ id: 'admin', name: 'Admin', email: 'admin@test.local', role: 'administrador', active: 1 }] } })
     render(<MemoryRouter><AppProvider apiClient={apiClient}><AdministrationPage /></AppProvider></MemoryRouter>)
-    await waitFor(() => expect(screen.getByText('admin@test.local · Administrador')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('admin@test.local')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Desactivar' })).not.toBeInTheDocument()
   })
 

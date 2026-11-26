@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../services/api'
 import { createApiStore } from './apiStore'
+import { apiFixture } from '../test/fixtures'
 
 describe('store API autenticado', () => {
   it('restaura sesión y normaliza precios de minor units', async () => {
@@ -34,5 +35,21 @@ describe('store API autenticado', () => {
     const store = createApiStore(client)
     await expect(store.exportDatabaseReport()).resolves.toEqual(result)
     expect(client.downloadDatabaseReport).toHaveBeenCalledOnce()
+  })
+
+  it('conserva metadatos de unidades y presentaciones al normalizar inventario', async () => {
+    const client = apiFixture({ data: { items: [{ id: 'i1', name: 'Queso', type: 'Ingrediente', baseUnit: 'pza', measurementFamily: 'unidades', countLabelSingular: 'rebanada', countLabelPlural: 'rebanadas', currentStock: 20, minimumStock: 5, purchasePresentation: { name: 'Paquete', quantity: 20 } }] } })
+    const store = createApiStore(client)
+    await store.refresh()
+    expect(store.getState().data.ingredients[0]).toMatchObject({ unit: 'pza', stock: 20, minStock: 5, measurementFamily: 'unidades', countLabelPlural: 'rebanadas', purchasePresentation: { name: 'Paquete', quantity: 20 } })
+  })
+
+  it('expone acciones de creación y edición de artículos', async () => {
+    const client = apiFixture()
+    const store = createApiStore(client)
+    await store.createInventoryItem({ name: 'Harina', type: 'Ingrediente', measurementFamily: 'peso' })
+    await store.updateInventoryItem('item-1', { name: 'Harina fina', type: 'Ingrediente', measurementFamily: 'peso' })
+    expect(client.createInventoryItem).toHaveBeenCalledWith({ name: 'Harina', type: 'Ingrediente', measurementFamily: 'peso' })
+    expect(client.updateInventoryItem).toHaveBeenCalledWith('item-1', { name: 'Harina fina', type: 'Ingrediente', measurementFamily: 'peso' })
   })
 })

@@ -41,6 +41,10 @@ En desarrollo, el cliente usa `/api` relativo y Vite proxifica esa ruta hacia Ex
 
 `confirmOrder` calcula el consumo con `calculateOrderConsumption`, agrupa ingredientes repetidos, valida el stock y crea salidas con `orderId`. `hasConsumptionBeenApplied` evita repetir una deducción aunque la orden se confirme más de una vez. Los estados de Cocina, el pago y el cierre no generan nuevas salidas.
 
+La gestión de artículos pasa por `server/services/inventoryItems.js`, que centraliza familias de medición, unidades base, validación de etiquetas de conteo y equivalencias de compra. Peso usa `g`, volumen usa `ml` y conteo usa `pza`; las conversiones sólo ocurren dentro de la familia. Las presentaciones se normalizan antes de insertar el movimiento y sus datos históricos se guardan en `inventory_movements`, sin reinterpretar movimientos anteriores.
+
+La migración 003 agrega `count_label_singular`, `count_label_plural`, `purchase_presentation_name` y `purchase_presentation_quantity` a los artículos, además de los metadatos históricos de presentación en movimientos. Los defaults mantienen operativos los artículos existentes. Antes de migrar una base operativa se debe detener el servidor y hacer una copia consistente del archivo SQLite y sus archivos WAL/SHM.
+
 ## Roles operativos
 
 La carga inicial es consciente del rol: un cajero no solicita la ruta de recetas, que está reservada a administración y cocina. Administración puede crear órdenes sin turno; las órdenes guardan `shift_id = NULL`, mientras que un cajero conserva la validación de turno activo. La pantalla de Administración lista todos los roles y ofrece desactivación lógica; las sesiones asociadas se eliminan y las órdenes, pagos, recetas y movimientos históricos permanecen intactos.
