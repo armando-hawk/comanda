@@ -68,7 +68,7 @@ function buildDesired(database, orderId, input) {
   const productIds = input.items.map((line) => line.productId)
   if (new Set(productIds).size !== productIds.length) throw new AppError(400, 'No repitas un producto en el pedido.', 'VALIDATION_ERROR')
   const placeholders = productIds.map(() => '?').join(',')
-  const products = new Map(database.prepare(`SELECT id, name, price_minor AS priceMinor, available FROM products WHERE id IN (${placeholders})`).all(...productIds).map((product) => [product.id, product]))
+  const products = new Map(database.prepare(`SELECT id, name, price_minor AS priceMinor, available, archived FROM products WHERE id IN (${placeholders})`).all(...productIds).map((product) => [product.id, product]))
   const currentSnapshots = orderSnapshots(database, orderId)
   const desiredItems = []
   const desiredSnapshots = []
@@ -78,7 +78,8 @@ function buildDesired(database, orderId, input) {
     const quantity = validateLine(line)
     const current = currentByProduct.get(line.productId)
     const product = products.get(line.productId)
-    if (!product || (!current && !product.available)) throw new AppError(400, 'Uno de los productos no está disponible.', 'VALIDATION_ERROR')
+    const isRestricted = !product || Boolean(product.archived) || !Boolean(product.available)
+    if (!product || (isRestricted && (!current || quantity > current.quantity))) throw new AppError(400, 'Uno de los productos no está disponible.', 'VALIDATION_ERROR')
     const existingRow = current || allByProduct.get(line.productId)
     const itemId = existingRow?.id || crypto.randomUUID()
     const productName = current?.productName || product.name

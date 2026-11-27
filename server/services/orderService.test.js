@@ -89,6 +89,15 @@ describe('ordenes e inventario atómico', () => {
     expect(() => createOrder(database, { items: [{ productId: 'prod', quantity: 1 }] }, { id: 'cashier', role: 'cajero' })).toThrow('turno autorizado y activo')
   })
 
+  it('rechaza pedidos directos para productos manualmente deshabilitados o archivados', () => {
+    database = fixture()
+    database.prepare('UPDATE products SET available = 0 WHERE id = ?').run('prod')
+    expect(() => createOrder(database, { items: [{ productId: 'prod', quantity: 1 }] }, { id: 'cashier', role: 'cajero' })).toThrow('no está disponible')
+    database.prepare('UPDATE products SET available = 1, archived = 1 WHERE id = ?').run('prod')
+    expect(() => createOrder(database, { items: [{ productId: 'prod', quantity: 1 }] }, { id: 'cashier', role: 'cajero' })).toThrow('no está disponible')
+    expect(database.prepare('SELECT COUNT(*) AS count FROM orders').get().count).toBe(0)
+  })
+
   it('conserva observaciones y sólo cierra después de preparar y cobrar', () => {
     database = fixture()
     const user = { id: 'cashier', role: 'cajero' }

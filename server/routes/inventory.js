@@ -61,6 +61,7 @@ export function createInventoryRouter(database) {
       const input = request.body || {}
       input.expirationDate = normalizeExpirationDate(input.expirationDate)
       const normalized = normalizeInventoryItemInput(input)
+      if (input.expirationDate && normalized.initialStock <= 0) throw new AppError(400, 'La fecha de caducidad sólo aplica cuando el stock inicial es mayor que cero.', 'EXPIRATION_REQUIRES_STOCK')
       if (database.prepare('SELECT id FROM inventory_items WHERE name = ? COLLATE NOCASE').get(normalized.name)) throw new AppError(409, 'Ya existe un artículo con ese nombre.', 'DUPLICATE_INVENTORY_ITEM')
       const timestamp = new Date().toISOString()
       const item = runTransaction(database, () => {

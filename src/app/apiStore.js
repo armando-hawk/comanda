@@ -1,7 +1,7 @@
 import { api, ApiError } from '../services/api'
 import { getOrderTotals } from '../utils/orders'
 
-function emptyData() { return { products: [], categories: [], categoryRecords: [], ingredients: [], movements: [], recipes: {}, orders: [], users: [], settings: { paymentPolicy: 'after_preparation', kitchenCapacity: 3, banner: 'turno' }, shift: null, kitchen: { active: [], pending: [], completed: [] }, replenishments: [] } }
+function emptyData() { return { products: [], categories: [], categoryRecords: [], ingredients: [], movements: [], recipes: {}, recipesLoaded: false, orders: [], users: [], settings: { paymentPolicy: 'after_preparation', kitchenCapacity: 3, banner: 'turno' }, shift: null, kitchen: { active: [], pending: [], completed: [] }, replenishments: [] } }
 
 function normalizeRecipes(rows = []) { return rows.reduce((recipes, row) => { recipes[row.productId] ||= []; recipes[row.productId].push({ itemId: row.itemId, quantity: row.quantity, unit: row.unit }); return recipes }, {}) }
 
@@ -21,11 +21,11 @@ export function createApiStore(apiClient = api) {
   const loadOperationalData = async (role) => {
     if (role === 'cocina') {
       const [products, inventory, recipes, settings, orders] = await Promise.all([apiClient.products(), apiClient.inventory(), apiClient.recipes(), apiClient.settings(), apiClient.orders()])
-      const next = emptyData(); next.products = products.products.map((product) => ({ ...product, price: product.priceMinor / 100 })); next.ingredients = inventory.items.map((item) => ({ ...item, unit: item.baseUnit, stock: item.currentStock, minStock: item.minimumStock })); next.recipes = normalizeRecipes(recipes.recipes); next.settings = settings.settings; next.orders = normalizeOrders(orders.orders); return next
+      const next = emptyData(); next.products = products.products.map((product) => ({ ...product, price: product.priceMinor / 100 })); next.ingredients = inventory.items.map((item) => ({ ...item, unit: item.baseUnit, stock: item.currentStock, minStock: item.minimumStock })); next.recipes = normalizeRecipes(recipes.recipes); next.recipesLoaded = true; next.settings = settings.settings; next.orders = normalizeOrders(orders.orders); return next
     }
     const recipesRequest = role === 'cajero' ? Promise.resolve({ recipes: [] }) : apiClient.recipes()
     const [categories, products, inventory, movements, recipes, settings, orders] = await Promise.all([apiClient.categories(), apiClient.products(), apiClient.inventory(), apiClient.movements(), recipesRequest, apiClient.settings(), apiClient.orders()])
-    const next = emptyData(); next.categoryRecords = categories.categories; next.categories = categories.categories.map((category) => category.name); next.products = products.products.map((product) => ({ ...product, price: product.priceMinor / 100 })); next.ingredients = inventory.items.map((item) => ({ ...item, unit: item.baseUnit, stock: item.currentStock, minStock: item.minimumStock })); next.movements = movements.movements; next.recipes = normalizeRecipes(recipes.recipes); next.settings = settings.settings; next.orders = normalizeOrders(orders.orders); return next
+    const next = emptyData(); next.categoryRecords = categories.categories; next.categories = categories.categories.map((category) => category.name); next.products = products.products.map((product) => ({ ...product, price: product.priceMinor / 100 })); next.ingredients = inventory.items.map((item) => ({ ...item, unit: item.baseUnit, stock: item.currentStock, minStock: item.minimumStock })); next.movements = movements.movements; next.recipes = normalizeRecipes(recipes.recipes); next.recipesLoaded = role !== 'cajero'; next.settings = settings.settings; next.orders = normalizeOrders(orders.orders); return next
   }
   const refresh = async () => {
     try {
@@ -52,6 +52,7 @@ export function createApiStore(apiClient = api) {
     addCategory(name) { return action(() => apiClient.createCategory(name), 'Categoría creada.') },
     addProduct(product) { const category = state.data.categoryRecords.find((item) => item.id === product.categoryId || item.name === product.category); return action(() => apiClient.createProduct({ ...product, priceMinor: Math.round(product.price * 100), categoryId: category?.id || product.categoryId }), 'Producto creado correctamente.') },
     updateProduct(product) { const category = state.data.categoryRecords.find((item) => item.id === product.categoryId || item.name === product.category); return action(() => apiClient.updateProduct(product.id, { ...product, priceMinor: Math.round(product.price * 100), categoryId: category?.id || product.categoryId }), 'Producto actualizado.') },
+    archiveProduct(id) { return action(() => apiClient.archiveProduct(id), 'Producto archivado.') },
     updateCategory(previous, next) { const category = state.data.categoryRecords.find((item) => item.name === previous); return action(() => apiClient.updateCategory(category?.id || previous, next), 'Categoría actualizada.') },
     deleteCategory(name) { const category = state.data.categoryRecords.find((item) => item.name === name); return action(() => apiClient.deleteCategory(category?.id || name), 'Categoría eliminada.') },
     saveRecipe(productId, lines) { return action(() => apiClient.saveRecipe({ productId, lines }), 'Receta guardada.') },

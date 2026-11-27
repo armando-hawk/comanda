@@ -26,6 +26,7 @@ describe('store API autenticado', () => {
     expect(store.getState().status).toBe('ready')
     expect(store.getState().user.role).toBe('cajero')
     expect(store.getState().data.recipes).toEqual({})
+    expect(store.getState().data.recipesLoaded).toBe(false)
     expect(client.recipes).not.toHaveBeenCalled()
   })
 

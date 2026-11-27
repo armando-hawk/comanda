@@ -157,6 +157,17 @@ describe('API de inventario', () => {
     expect(forbidden.status).toBe(403)
   })
 
+  it('rechaza una fecha de caducidad si el stock inicial es cero y no crea el artículo', async () => {
+    const cookie = await setup()
+    const csrfToken = await csrfFor(cookie)
+    const response = await fetch(`${baseUrl}/api/inventory/items`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Sin stock fechado', type: 'Ingrediente', measurementFamily: 'peso', initialStock: 0, expirationDate: '2026-12-01' }) })
+    const payload = await response.json()
+
+    expect(response.status).toBe(400)
+    expect(payload.error.code).toBe('EXPIRATION_REQUIRES_STOCK')
+    expect(database.prepare("SELECT COUNT(*) AS count FROM inventory_items WHERE name = 'Sin stock fechado'").get().count).toBe(0)
+  })
+
   it('no permite cambiar la familia de un artículo con historial', async () => {
     const cookie = await setup()
     const csrfToken = await csrfFor(cookie)

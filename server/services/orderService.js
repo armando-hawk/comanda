@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { AppError } from '../errors.js'
 import { convertUnit } from './units.js'
 import { allocateConsumption, availableStockFor } from './inventoryService.js'
+import { getProductAvailability } from './catalogService.js'
 import { getCurrentSnapshotRows, getOrderDetails, modifyOrder, cancelOrder } from './orderAmendmentService.js'
 
 function timestamp() { return new Date().toISOString() }
@@ -59,7 +60,7 @@ export function createOrder(database, input, user) {
     const orderId = crypto.randomUUID(); const number = String(1000 + (database.prepare('SELECT COUNT(*) AS count FROM orders').get().count || 0) + 1); const notes = String(input.notes || '').trim().slice(0, 500)
     let subtotalMinor = 0
     const orderItems = []
-    input.items.forEach((line) => { const product = products.get(line.productId); if (!product || !product.available || !Number.isInteger(line.quantity) || line.quantity <= 0) throw new AppError(400, 'Uno de los productos o sus cantidades no es válido.', 'VALIDATION_ERROR'); const itemId = crypto.randomUUID(); subtotalMinor += product.price_minor * line.quantity; orderItems.push({ id: itemId, product, quantity: line.quantity }) })
+    input.items.forEach((line) => { const product = products.get(line.productId); const availability = product ? getProductAvailability(database, product) : null; if (!product || !Number.isInteger(line.quantity) || line.quantity <= 0) throw new AppError(400, 'Uno de los productos o sus cantidades no es válido.', 'VALIDATION_ERROR'); if (product.archived || !product.available) throw new AppError(400, 'Uno de los productos no está disponible.', 'PRODUCT_NOT_AVAILABLE'); if (availability && !availability.hasCompleteRecipe) throw new AppError(409, `El producto ${product.name} no tiene receta completa.`, 'RECIPE_REQUIRED'); const itemId = crypto.randomUUID(); subtotalMinor += product.price_minor * line.quantity; orderItems.push({ id: itemId, product, quantity: line.quantity }) })
     const discount = normalizeDiscount(input, subtotalMinor)
     if (!Number.isInteger(discount.minor) || discount.minor < 0 || discount.minor > subtotalMinor) throw new AppError(400, 'El descuento no puede superar el subtotal.', 'VALIDATION_ERROR')
     const recipeByProduct = new Map(database.prepare(`SELECT recipes.id AS recipeId, recipes.product_id AS productId, recipes.instructions, recipe_ingredients.item_id AS itemId, recipe_ingredients.quantity, recipe_ingredients.unit, inventory_items.name AS itemName FROM recipes JOIN recipe_ingredients ON recipe_ingredients.recipe_id = recipes.id JOIN inventory_items ON inventory_items.id = recipe_ingredients.item_id WHERE recipes.product_id IN (${placeholders})`).all(...productIds).map((row) => [`${row.productId}:${row.itemId}`, row]))

@@ -49,6 +49,7 @@ export const api = {
   deleteCategory: (id) => request(`/catalog/categories/${id}`, { method: 'DELETE' }),
   createProduct: (product) => request('/catalog/products', { method: 'POST', body: JSON.stringify(product) }),
   updateProduct: (id, product) => request(`/catalog/products/${id}`, { method: 'PUT', body: JSON.stringify(product) }),
+  archiveProduct: (id) => request(`/catalog/products/${id}`, { method: 'DELETE', body: '{}' }),
   inventory: () => request('/inventory'),
   movements: () => request('/inventory/movements'),
   createInventoryItem: (item) => request('/inventory/items', { method: 'POST', body: JSON.stringify(item) }),

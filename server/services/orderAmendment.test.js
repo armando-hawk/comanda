@@ -95,6 +95,15 @@ describe('modificación y cancelación de pedidos', () => {
     expect(modifyOrder(database, order.id, { items: [{ productId: 'burger', quantity: 2 }] }, cashier).totalMinor).toBe(2000)
   })
 
+  it('no permite aumentar una línea existente después de deshabilitar o archivar el producto', () => {
+    database = fixture()
+    const order = createOrder(database, { items: [{ productId: 'burger', quantity: 1 }] }, cashier)
+    database.prepare('UPDATE products SET available = 0 WHERE id = ?').run('burger')
+    expect(() => modifyOrder(database, order.id, { items: [{ productId: 'burger', quantity: 2 }] }, cashier)).toThrow('no está disponible')
+    database.prepare('UPDATE products SET available = 1, archived = 1 WHERE id = ?').run('burger')
+    expect(() => modifyOrder(database, order.id, { items: [{ productId: 'burger', quantity: 2 }] }, cashier)).toThrow('no está disponible')
+  })
+
   it('bloquea cambios y cancelación después del despacho de cocina', () => {
     database = fixture()
     const order = createOrder(database, { items: [{ productId: 'burger', quantity: 1 }] }, admin)

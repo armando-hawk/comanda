@@ -3,7 +3,7 @@ function numericValue(value) {
   return Number.isFinite(number) ? number : null
 }
 
-export default function QuantityInput({ value, onChange, min = 0, ariaLabel = 'Cantidad', unit }) {
+export default function QuantityInput({ value, onChange, min = 0, ariaLabel = 'Cantidad', unit, placeholder }) {
   function changeBy(delta) {
     const current = numericValue(value)
     if (current === null) return
@@ -11,5 +11,5 @@ export default function QuantityInput({ value, onChange, min = 0, ariaLabel = 'C
     if (next !== current) onChange(next)
   }
 
-  return <div className="quantity-input"><input aria-label={ariaLabel} type="number" inputMode="decimal" step="any" min={min} value={value} onChange={(event) => onChange(event.target.value)} /><div className="quantity-stepper"><button type="button" aria-label={`Disminuir ${ariaLabel}`} onClick={() => changeBy(-1)}>−</button><button type="button" aria-label={`Aumentar ${ariaLabel}`} onClick={() => changeBy(1)}>+</button></div>{unit && <span className="quantity-unit">{unit}</span>}</div>
+  return <div className="quantity-input"><input aria-label={ariaLabel} type="number" inputMode="decimal" step="any" min={min} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} /><div className="quantity-stepper"><button type="button" aria-label={`Disminuir ${ariaLabel}`} onClick={() => changeBy(-1)}>−</button><button type="button" aria-label={`Aumentar ${ariaLabel}`} onClick={() => changeBy(1)}>+</button></div>{unit && <span className="quantity-unit">{unit}</span>}</div>
 }
