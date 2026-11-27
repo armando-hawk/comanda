@@ -34,10 +34,27 @@ describe('ordenes e inventario atómico', () => {
     expect(database.prepare("SELECT SUM(quantity) AS quantity FROM inventory_movements WHERE type = 'salida'").get().quantity).toBe(80)
   })
 
+  it('calcula y persiste el descuento porcentual sin reinterpretar el importe histórico', () => {
+    database = fixture()
+    const user = { id: 'cashier', role: 'cajero' }
+    const order = createOrder(database, { items: [{ productId: 'prod', quantity: 1 }], discountPercent: 10 }, user)
+    expect(order).toMatchObject({ discountPercent: 10, discountMinor: 100 })
+    expect(database.prepare('SELECT discount_percent AS percent, discount_minor AS minor FROM orders WHERE id = ?').get(order.id)).toEqual({ percent: 10, minor: 100 })
+  })
+
+  it('rechaza descuentos porcentuales fuera de 0 a 100', () => {
+    database = fixture()
+    const user = { id: 'cashier', role: 'cajero' }
+    expect(() => createOrder(database, { items: [{ productId: 'prod', quantity: 1 }], discountPercent: 101 }, user)).toThrow('entre 0 y 100')
+  })
+
   it('rechaza sin crear una salida si no hay stock suficiente', () => {
     database = fixture(); database.prepare("UPDATE inventory_movements SET quantity = 20 WHERE type = 'entrada'").run()
     const user = { id: 'cashier', role: 'cajero' }
-    expect(() => createOrder(database, { items: [{ productId: 'prod', quantity: 1 }] }, user)).toThrow(AppError)
+    try { createOrder(database, { items: [{ productId: 'prod', quantity: 1 }] }, user); throw new Error('Se esperaba error') } catch (error) {
+      expect(error).toBeInstanceOf(AppError)
+      expect(error.details.failures[0]).toMatchObject({ itemName: 'Harina', requestedQuantity: 80, maxPreparable: 20, limitingItem: 'Harina', products: ['Producto'] })
+    }
     expect(database.prepare('SELECT COUNT(*) AS count FROM orders').get().count).toBe(0)
     expect(database.prepare("SELECT COUNT(*) AS count FROM inventory_movements WHERE type = 'salida'").get().count).toBe(0)
   })

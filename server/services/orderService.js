@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { AppError } from '../errors.js'
 import { convertUnit } from './units.js'
+import { allocateConsumption, availableStockFor } from './inventoryService.js'
 import { getCurrentSnapshotRows, getOrderDetails, modifyOrder, cancelOrder } from './orderAmendmentService.js'
 
 function timestamp() { return new Date().toISOString() }
@@ -10,21 +11,27 @@ function runTransaction(database, callback) {
   try { const result = callback(); database.exec('COMMIT'); return result } catch (error) { database.exec('ROLLBACK'); throw error }
 }
 
-function getStock(database, itemId, baseUnit) {
-  return database.prepare('SELECT type, quantity, unit FROM inventory_movements WHERE item_id = ?').all(itemId).reduce((stock, movement) => stock + (movement.type === 'entrada' ? 1 : -1) * convertUnit(movement.quantity, movement.unit, baseUnit), 0)
-}
-
 function getRequirements(database, orderId) {
   const rows = getCurrentSnapshotRows(database, orderId)
   const grouped = new Map()
   rows.forEach((row) => {
     const item = database.prepare('SELECT base_unit AS baseUnit FROM inventory_items WHERE id = ?').get(row.itemId)
     if (!item) throw new AppError(409, `El inventario de ${row.itemName || row.itemId} ya no existe.`, 'INVENTORY_ITEM_MISSING')
-    const current = grouped.get(row.itemId) || { ...row, quantity: 0, unit: item.baseUnit }
+    const product = database.prepare('SELECT product_name AS productName FROM order_items WHERE id = ?').get(row.orderItemId)
+    const current = grouped.get(row.itemId) || { ...row, quantity: 0, unit: item.baseUnit, productNames: [] }
     current.quantity += convertUnit(row.quantity, row.unit, item.baseUnit)
+    if (product?.productName && !current.productNames.includes(product.productName)) current.productNames.push(product.productName)
     grouped.set(row.itemId, current)
   })
   return [...grouped.values()]
+}
+
+function normalizeDiscount(input, subtotalMinor) {
+  if (input.discountPercent === undefined || input.discountPercent === null || input.discountPercent === '') return { percent: null, minor: Math.max(0, Number(input.discountMinor) || 0) }
+  const percent = Number(input.discountPercent)
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new AppError(400, 'El descuento debe ser un porcentaje entre 0 y 100.', 'VALIDATION_ERROR')
+  const minor = Math.round(subtotalMinor * percent / 100)
+  return { percent, minor }
 }
 
 function ensureOrderRequirements(database, orderId) {
@@ -32,11 +39,11 @@ function ensureOrderRequirements(database, orderId) {
   getRequirements(database, orderId).forEach((requirement) => {
     const item = database.prepare('SELECT id, name, base_unit AS baseUnit FROM inventory_items WHERE id = ?').get(requirement.itemId)
     if (!item) return failures.push({ itemId: requirement.itemId, message: `El inventario de ${requirement.itemName || requirement.itemId} ya no existe.` })
-    const currentStock = getStock(database, item.id, item.baseUnit)
+    const currentStock = availableStockFor(database, item)
     const needed = convertUnit(requirement.quantity, requirement.unit, item.baseUnit)
-    if (currentStock < needed) failures.push({ itemId: item.id, message: `Stock insuficiente para ${item.name}. Disponible: ${currentStock} ${item.baseUnit}; requerido: ${needed} ${item.baseUnit}.` })
+    if (currentStock < needed) failures.push({ itemId: item.id, itemName: item.name, requestedQuantity: needed, maxPreparable: currentStock, limitingItem: item.name, unit: item.baseUnit, products: requirement.productNames || [], message: `Stock insuficiente para preparar ${requirement.productNames?.join(', ') || 'el pedido'}. Insumo limitante: ${item.name}. Puedes preparar hasta ${currentStock} ${item.baseUnit}; se solicitaron ${needed} ${item.baseUnit}.` })
   })
-  if (failures.length) throw new AppError(409, 'No se puede confirmar la orden porque el inventario es insuficiente.', 'INSUFFICIENT_STOCK', failures)
+  if (failures.length) throw new AppError(409, 'No se puede confirmar la orden porque el inventario es insuficiente.', 'INSUFFICIENT_STOCK', { failures })
 }
 
 export function createOrder(database, input, user) {
@@ -49,14 +56,15 @@ export function createOrder(database, input, user) {
     const productIds = input.items.map((item) => item.productId)
     const placeholders = productIds.map(() => '?').join(',')
     database.prepare(`SELECT products.*, categories.name AS category FROM products JOIN categories ON categories.id = products.category_id WHERE products.id IN (${placeholders})`).all(...productIds).forEach((product) => products.set(product.id, product))
-    const orderId = crypto.randomUUID(); const number = String(1000 + (database.prepare('SELECT COUNT(*) AS count FROM orders').get().count || 0) + 1); const discountMinor = Math.max(0, Number(input.discountMinor) || 0); const notes = String(input.notes || '').trim().slice(0, 500)
+    const orderId = crypto.randomUUID(); const number = String(1000 + (database.prepare('SELECT COUNT(*) AS count FROM orders').get().count || 0) + 1); const notes = String(input.notes || '').trim().slice(0, 500)
     let subtotalMinor = 0
     const orderItems = []
     input.items.forEach((line) => { const product = products.get(line.productId); if (!product || !product.available || !Number.isInteger(line.quantity) || line.quantity <= 0) throw new AppError(400, 'Uno de los productos o sus cantidades no es válido.', 'VALIDATION_ERROR'); const itemId = crypto.randomUUID(); subtotalMinor += product.price_minor * line.quantity; orderItems.push({ id: itemId, product, quantity: line.quantity }) })
-    if (discountMinor > subtotalMinor) throw new AppError(400, 'El descuento no puede superar el subtotal.', 'VALIDATION_ERROR')
+    const discount = normalizeDiscount(input, subtotalMinor)
+    if (!Number.isInteger(discount.minor) || discount.minor < 0 || discount.minor > subtotalMinor) throw new AppError(400, 'El descuento no puede superar el subtotal.', 'VALIDATION_ERROR')
     const recipeByProduct = new Map(database.prepare(`SELECT recipes.id AS recipeId, recipes.product_id AS productId, recipes.instructions, recipe_ingredients.item_id AS itemId, recipe_ingredients.quantity, recipe_ingredients.unit, inventory_items.name AS itemName FROM recipes JOIN recipe_ingredients ON recipe_ingredients.recipe_id = recipes.id JOIN inventory_items ON inventory_items.id = recipe_ingredients.item_id WHERE recipes.product_id IN (${placeholders})`).all(...productIds).map((row) => [`${row.productId}:${row.itemId}`, row]))
     const timestampValue = timestamp()
-    database.prepare('INSERT INTO orders (id, number, cashier_id, shift_id, payment_policy, status, payment_status, subtotal_minor, discount_minor, total_minor, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(orderId, number, user.id, shift?.id || null, settings.paymentPolicy, 'pendiente', 'pendiente', subtotalMinor, discountMinor, subtotalMinor - discountMinor, notes, timestampValue, timestampValue)
+    database.prepare('INSERT INTO orders (id, number, cashier_id, shift_id, payment_policy, status, payment_status, subtotal_minor, discount_minor, discount_percent, total_minor, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(orderId, number, user.id, shift?.id || null, settings.paymentPolicy, 'pendiente', 'pendiente', subtotalMinor, discount.minor, discount.percent, subtotalMinor - discount.minor, notes, timestampValue, timestampValue)
     const orderItemInsert = database.prepare('INSERT INTO order_items (id, order_id, product_id, product_name, quantity, unit_price_minor) VALUES (?, ?, ?, ?, ?, ?)')
     const snapshotInsert = database.prepare('INSERT INTO order_recipe_snapshots (id, order_item_id, item_id, item_name, quantity, unit) VALUES (?, ?, ?, ?, ?, ?)')
     orderItems.forEach(({ id, product, quantity }) => {
@@ -66,7 +74,7 @@ export function createOrder(database, input, user) {
       recipeLines.forEach((line) => snapshotInsert.run(crypto.randomUUID(), id, line.itemId, line.itemName, line.quantity * quantity, line.unit))
     })
     ensureOrderRequirements(database, orderId)
-    return { id: orderId, number, paymentPolicy: settings.paymentPolicy, status: 'pendiente', paymentStatus: 'pendiente', subtotalMinor, discountMinor, totalMinor: subtotalMinor - discountMinor, notes }
+    return { id: orderId, number, paymentPolicy: settings.paymentPolicy, status: 'pendiente', paymentStatus: 'pendiente', subtotalMinor, discountMinor: discount.minor, discountPercent: discount.percent, totalMinor: subtotalMinor - discount.minor, notes }
   })
 }
 
@@ -99,8 +107,10 @@ export function confirmOrder(database, orderId, user) {
     const capacity = database.prepare('SELECT kitchen_capacity AS capacity FROM restaurant_settings WHERE id = 1').get()?.capacity || 1
     const activeOrders = database.prepare("SELECT COUNT(*) AS count FROM orders WHERE status = 'en_preparacion'").get().count
     const nextStatus = activeOrders >= capacity ? 'pendiente' : 'en_preparacion'
-    const movementInsert = database.prepare('INSERT INTO inventory_movements (id, item_id, type, quantity, unit, reason, order_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    getRequirements(database, orderId).forEach((requirement) => movementInsert.run(crypto.randomUUID(), requirement.itemId, 'salida', requirement.quantity, requirement.unit, `Consumo de orden #${order.number}`, order.id, user.id, timestamp()))
+    getRequirements(database, orderId).forEach((requirement) => {
+      const item = database.prepare('SELECT id, name, base_unit AS baseUnit FROM inventory_items WHERE id = ?').get(requirement.itemId)
+      allocateConsumption(database, item, requirement.quantity, { orderId: order.id, createdBy: user.id, reason: `Consumo de orden #${order.number}` })
+    })
     const nextTimestamp = timestamp()
     database.prepare("UPDATE orders SET status = ?, confirmed_at = ?, kitchen_entry_at = ?, consumption_applied = 1, updated_at = ? WHERE id = ? AND consumption_applied = 0").run(nextStatus, nextTimestamp, nextTimestamp, nextTimestamp, order.id)
     database.prepare('INSERT INTO order_status_history (id, order_id, from_status, to_status, changed_by, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(crypto.randomUUID(), order.id, order.status, nextStatus, user.id, nextStatus === 'pendiente' ? 'Orden confirmada; queda en cola por capacidad' : 'Orden confirmada', nextTimestamp)

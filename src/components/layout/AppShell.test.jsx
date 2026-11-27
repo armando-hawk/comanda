@@ -23,4 +23,10 @@ describe('shell React y navegación por rol', () => {
     await waitFor(() => expect(screen.getByRole('link', { name: /Caja y pedidos/ })).toBeInTheDocument())
     expect(screen.queryByRole('link', { name: /Catálogo/ })).not.toBeInTheDocument()
   })
+
+  it('oculta Resumen a cocina', async () => {
+    render(<AppProvider apiClient={client('cocina')}><MemoryRouter><AppShell><div>Contenido</div></AppShell></MemoryRouter></AppProvider>)
+    await waitFor(() => expect(screen.getByRole('link', { name: /Cocina/ })).toBeInTheDocument())
+    expect(screen.queryByRole('link', { name: /Resumen/ })).not.toBeInTheDocument()
+  })
 })

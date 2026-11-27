@@ -46,3 +46,10 @@ Se conservan los tipos `Ingrediente` y `Suministro` en el mismo inventario. Cada
 Se permite una sola presentación de compra predeterminada por artículo. Su equivalencia se valida dentro de la familia y se normaliza a la unidad base. Los movimientos guardan el nombre, factor y número de presentaciones recibidas para conservar el significado histórico. La receta sigue expresando el consumo real y `confirmOrder` continúa siendo el único punto transaccional de deducción.
 
 La migración de metadatos es aditiva y usa defaults compatibles. No se modifican cantidades, recetas, pedidos, usuarios ni movimientos existentes. La copia de seguridad operativa debe hacerse con Express detenido, copiando SQLite y sus archivos auxiliares antes de ejecutar la migración.
+# Decisiones V1.3
+
+- No se reconstruye `inventory_movements` para eliminar su unicidad histórica. La distribución FEFO se guarda en `inventory_movement_lots`.
+- No se reinterpreta ningún descuento existente: sólo las órdenes con `discount_percent` no nulo se muestran como porcentuales.
+- `listo` es el estado real de despacho de cocina en el esquema actual; por eso amendment/cancelación se bloquean desde ese estado.
+- Un lote antiguo sin metadata completa no se inventa ni se convierte: se conserva como stock legacy no fechado y las unidades inválidas producen error controlado.
+- La expiración no elimina registros ni crea usuarios ficticios; deja `created_by` nulo y un motivo explícito de sistema, preservando la FK de usuarios y el histórico.

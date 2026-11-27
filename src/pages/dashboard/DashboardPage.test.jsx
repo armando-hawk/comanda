@@ -11,5 +11,6 @@ describe('dashboard React', () => {
     await waitFor(() => expect(screen.getByText('Vista rápida')).toBeInTheDocument())
     expect(screen.getByRole('link', { name: /Pedidos del día/ })).toHaveAttribute('href', '/caja')
     expect(screen.getByText('Actividad reciente')).toBeInTheDocument()
+    expect(screen.queryByText('Ritmo del turno')).not.toBeInTheDocument()
   })
 })

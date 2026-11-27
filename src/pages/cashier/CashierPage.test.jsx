@@ -7,14 +7,14 @@ import { formatCurrency } from '../../utils/format'
 import CashierPage from './CashierPage'
 
 describe('caja React', () => {
-  it('crea una orden con descuento en unidades monetarias menores', async () => {
+  it('crea una orden con descuento porcentual', async () => {
     const apiClient = apiFixture({ user: { id: 'cashier', name: 'Cajero', role: 'cajero' }, data: { products: [{ id: 'p1', name: 'Agua', category: 'Bebidas', priceMinor: 2850, available: true, description: '' }], categories: [{ id: 'cat', name: 'Bebidas' }], settings: { paymentPolicy: 'after_preparation', kitchenCapacity: 3, banner: 'turno' }, shift: { id: 'shift', status: 'activo', startsAt: '2026-11-20T10:00:00.000Z' } } })
     render(<MemoryRouter><AppProvider apiClient={apiClient}><CashierPage /></AppProvider></MemoryRouter>)
     await waitFor(() => expect(screen.getByRole('button', { name: /Agua/ })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /Agua/ }))
     fireEvent.change(screen.getByLabelText('Descuento manual'), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Crear pedido' }))
-    await waitFor(() => expect(apiClient.createOrder).toHaveBeenCalledWith(expect.objectContaining({ discountMinor: 500, items: [{ productId: 'p1', quantity: 1 }] })))
+    await waitFor(() => expect(apiClient.createOrder).toHaveBeenCalledWith(expect.objectContaining({ discountPercent: 5, items: [{ productId: 'p1', quantity: 1 }] })))
   })
 
   it('muestra el total persistido con descuento en pedidos existentes', async () => {

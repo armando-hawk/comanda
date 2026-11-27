@@ -2,7 +2,7 @@ const API_BASE = globalThis.__COMANDA_API_BASE__ || '/api'
 let csrfToken = null
 
 export class ApiError extends Error {
-  constructor(message, status, code) { super(message); this.status = status; this.code = code }
+  constructor(message, status, code, details) { super(message); this.status = status; this.code = code; this.details = details }
 }
 
 async function request(path, options = {}, retryCsrf = true) {
@@ -17,7 +17,7 @@ async function request(path, options = {}, retryCsrf = true) {
       await loadCsrf()
       return request(path, options, false)
     }
-    throw new ApiError(payload.error?.message || 'No se pudo completar la solicitud.', response.status, payload.error?.code)
+    throw new ApiError(payload.error?.message || 'No se pudo completar la solicitud.', response.status, payload.error?.code, payload.error?.details)
   }
   return response.status === 204 ? null : response.json()
 }
@@ -32,7 +32,7 @@ async function download(path, fallbackFilename) {
   const response = await fetch(`${API_BASE}${path}`, { credentials: 'include' })
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}))
-    throw new ApiError(payload.error?.message || 'No se pudo descargar el reporte.', response.status, payload.error?.code)
+    throw new ApiError(payload.error?.message || 'No se pudo descargar el reporte.', response.status, payload.error?.code, payload.error?.details)
   }
   return { blob: await response.blob(), filename: responseFilename(response, fallbackFilename) }
 }

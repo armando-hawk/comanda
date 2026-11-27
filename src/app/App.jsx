@@ -23,18 +23,24 @@ function ProtectedPage({ roles, children }) {
   return <ProtectedRoute roles={roles}><AppShell>{children}</AppShell></ProtectedRoute>
 }
 
+function RoleHome() {
+  const { status, user } = useAppContext()
+  if (status === 'loading') return <main className="access-page"><p>Cargando operación…</p></main>
+  return <Navigate to={user ? routeForRole(user.role) : '/login'} replace />
+}
+
 export default function App({ apiClient }) {
   return <AppProvider apiClient={apiClient}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/acceso" element={<Navigate to="/login" replace />} />
-    <Route path="/" element={<Navigate to="/dashboard" replace />} />
-    <Route path="/dashboard" element={<ProtectedPage><DashboardPage /></ProtectedPage>} />
+    <Route path="/" element={<RoleHome />} />
+    <Route path="/dashboard" element={<ProtectedPage roles={['administrador', 'cajero']}><DashboardPage /></ProtectedPage>} />
     <Route path="/caja" element={<ProtectedPage roles={['administrador', 'cajero']}><CashierPage /></ProtectedPage>} />
     <Route path="/cocina" element={<ProtectedPage roles={['administrador', 'cocina']}><KitchenPage /></ProtectedPage>} />
     <Route path="/catalogo" element={<ProtectedPage roles={['administrador']}><CatalogPage /></ProtectedPage>} />
     <Route path="/inventario" element={<ProtectedPage roles={['administrador', 'cajero']}><InventoryPage /></ProtectedPage>} />
     <Route path="/recetas" element={<ProtectedPage roles={['administrador', 'cocina']}><RecipesPage /></ProtectedPage>} />
     <Route path="/administracion" element={<ProtectedPage roles={['administrador']}><AdministrationPage /></ProtectedPage>} />
-    <Route path="*" element={<Navigate to="/dashboard" replace />} />
+    <Route path="*" element={<RoleHome />} />
   </Routes></AppProvider>
 }

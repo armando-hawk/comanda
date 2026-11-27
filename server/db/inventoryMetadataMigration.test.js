@@ -29,10 +29,10 @@ describe('migración de metadata de inventario', () => {
     expect(item).toEqual({ id: 'cheese', baseUnit: 'pza', minimumStock: 5, singular: 'pieza', plural: 'piezas', presentationName: null, presentationQuantity: null })
     expect(movement).toEqual({ quantity: 20, unit: 'pza', reason: 'Histórico', presentationName: null })
     expect(database.prepare('SELECT COUNT(*) AS count FROM inventory_movements WHERE item_id = ?').get('cheese').count).toBe(1)
-    expect(database.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get().count).toBe(4)
+    expect(database.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get().count).toBe(6)
 
     migrateDatabase(database)
-    expect(database.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get().count).toBe(4)
+    expect(database.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get().count).toBe(6)
     database.close()
   })
 })

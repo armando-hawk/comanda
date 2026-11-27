@@ -4,7 +4,7 @@ import { AppError } from '../errors.js'
 function transaction(database, callback) { database.exec('BEGIN IMMEDIATE'); try { const result = callback(); database.exec('COMMIT'); return result } catch (error) { database.exec('ROLLBACK'); throw error } }
 
 export function getKitchenQueue(database) {
-  const orderColumns = 'id, number, cashier_id AS cashierId, shift_id AS shiftId, payment_policy AS paymentPolicy, status, payment_status AS paymentStatus, subtotal_minor AS subtotalMinor, discount_minor AS discountMinor, total_minor AS totalMinor, notes, confirmed_at AS confirmedAt, kitchen_entry_at AS kitchenEntryAt, requeued_at AS requeuedAt, consumption_applied AS consumptionApplied, created_at AS createdAt, updated_at AS updatedAt'
+  const orderColumns = 'id, number, cashier_id AS cashierId, shift_id AS shiftId, payment_policy AS paymentPolicy, status, payment_status AS paymentStatus, subtotal_minor AS subtotalMinor, discount_minor AS discountMinor, discount_percent AS discountPercent, total_minor AS totalMinor, notes, confirmed_at AS confirmedAt, kitchen_entry_at AS kitchenEntryAt, requeued_at AS requeuedAt, consumption_applied AS consumptionApplied, created_at AS createdAt, updated_at AS updatedAt'
   const notCancelled = 'NOT EXISTS (SELECT 1 FROM order_cancellations WHERE order_cancellations.order_id = orders.id)'
   const active = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status = 'en_preparacion' AND ${notCancelled} ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC`).all()
   const pending = database.prepare(`SELECT ${orderColumns} FROM orders WHERE status = 'pendiente' AND ${notCancelled} ORDER BY COALESCE(requeued_at, kitchen_entry_at, confirmed_at, created_at) ASC`).all()

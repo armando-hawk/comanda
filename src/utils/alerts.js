@@ -25,11 +25,14 @@ export function validateRecipeLines(lines = [], ingredients = []) {
 export function getOperationalAlerts(data) {
   const alerts = []
   const pending = (data.orders || []).filter((order) => order.status === 'pendiente')
-  if (pending.length) alerts.push({ type: 'pedido', priority: 1, count: pending.length, message: `${pending.length} pedido${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'} de confirmación.` })
+  if (pending.length) alerts.push({ type: 'pedido', priority: 1, count: pending.length, destination: '/caja', message: `${pending.length} pedido${pending.length === 1 ? '' : 's'} pendiente${pending.length === 1 ? '' : 's'} de confirmación.` })
   const stock = getStockByItem(data.ingredients || [], data.movements || [])
   const attention = (data.ingredients || []).map((item) => getInventoryStatus(item, stock[item.id])).filter((item) => item.status !== 'normal')
-  if (attention.length) alerts.push({ type: 'stock', priority: 2, count: attention.length, message: `${attention.length} artículo${attention.length === 1 ? '' : 's'} requiere${attention.length === 1 ? '' : 'n'} revisión de stock.` })
+  if (attention.length) alerts.push({ type: 'stock', priority: 2, count: attention.length, destination: '/inventario', message: `${attention.length} artículo${attention.length === 1 ? '' : 's'} requiere${attention.length === 1 ? '' : 'n'} revisión de stock.` })
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const expiring = (data.ingredients || []).filter((item) => item.nearestExpiration && (new Date(`${item.nearestExpiration}T00:00:00`).getTime() - today.getTime()) <= 7 * 24 * 60 * 60 * 1000)
+  if (expiring.length) alerts.push({ type: 'vencimiento', priority: 1, count: expiring.length, destination: '/inventario', message: `${expiring.length} lote${expiring.length === 1 ? '' : 's'} vence${expiring.length === 1 ? '' : 'n'} en los próximos 7 días.` })
   const incomplete = (data.products || []).filter((product) => !(data.recipes || {})[product.id]?.length)
-  if (incomplete.length) alerts.push({ type: 'receta', priority: 3, count: incomplete.length, message: `${incomplete.length} producto${incomplete.length === 1 ? '' : 's'} no tiene${incomplete.length === 1 ? '' : 'n'} receta completa.` })
+  if (incomplete.length) alerts.push({ type: 'receta', priority: 3, count: incomplete.length, destination: '/recetas', message: `${incomplete.length} producto${incomplete.length === 1 ? '' : 's'} no tiene${incomplete.length === 1 ? '' : 'n'} receta completa.` })
   return alerts
 }

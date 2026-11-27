@@ -4,7 +4,8 @@ export function getOrderSubtotal(items = []) {
 
 export function calculateDiscount(subtotal, discount) {
   const safeSubtotal = Math.max(0, Number(subtotal) || 0)
-  return Math.min(safeSubtotal, Math.max(0, Number(discount) || 0))
+  const percent = Math.min(100, Math.max(0, Number(discount) || 0))
+  return Math.round(safeSubtotal * percent) / 100
 }
 
 export function getOrderTotals(items = [], discount = 0) {

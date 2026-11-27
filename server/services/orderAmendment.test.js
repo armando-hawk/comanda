@@ -3,6 +3,7 @@ import { AppError } from '../errors.js'
 import { openDatabase } from '../db/connection.js'
 import { migrateDatabase } from '../db/migrate.js'
 import { cancelOrder, createOrder, modifyOrder, confirmOrder, registerPayment } from './orderService.js'
+import { transitionOrder } from './kitchenService.js'
 
 function fixture(stock = 1000) {
   const database = openDatabase(':memory:')
@@ -92,5 +93,14 @@ describe('modificación y cancelación de pedidos', () => {
     const order = createOrder(database, { items: [{ productId: 'burger', quantity: 1 }] }, cashier)
     expect(() => modifyOrder(database, order.id, { items: [{ productId: 'burger', quantity: 2 }] }, { id: 'kitchen', role: 'cocina' })).toThrow(expect.objectContaining({ status: 403 }))
     expect(modifyOrder(database, order.id, { items: [{ productId: 'burger', quantity: 2 }] }, cashier).totalMinor).toBe(2000)
+  })
+
+  it('bloquea cambios y cancelación después del despacho de cocina', () => {
+    database = fixture()
+    const order = createOrder(database, { items: [{ productId: 'burger', quantity: 1 }] }, admin)
+    confirmOrder(database, order.id, admin)
+    transitionOrder(database, order.id, 'listo', { id: 'kitchen', role: 'cocina' })
+    expect(() => modifyOrder(database, order.id, { items: [{ productId: 'burger', quantity: 2 }] }, admin)).toThrow(expect.objectContaining({ code: 'ORDER_DISPATCHED' }))
+    expect(() => cancelOrder(database, order.id, { reason: 'Después de despacho' }, admin)).toThrow(expect.objectContaining({ code: 'ORDER_DISPATCHED' }))
   })
 })

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { AppError } from '../errors.js'
 import { areCompatibleUnits, convertUnit } from './units.js'
-import { stockFor } from './inventoryService.js'
+import { allocateConsumption, availableStockFor, recordMovement, stockFor } from './inventoryService.js'
 
 function now() { return new Date().toISOString() }
 function transaction(database, callback) { database.exec('BEGIN IMMEDIATE'); try { const result = callback(); database.exec('COMMIT'); return result } catch (error) { database.exec('ROLLBACK'); throw error } }
@@ -50,7 +50,8 @@ function ensureActor(database, user) {
 function ensureEditable(order) {
   if (!order) throw new AppError(404, 'No se encontró la orden.', 'NOT_FOUND')
   if (order.cancellationReason !== null && order.cancellationReason !== undefined) throw new AppError(409, 'La orden ya está cancelada.', 'ORDER_ALREADY_CANCELLED')
-  if (!['pendiente', 'en_preparacion', 'listo'].includes(order.status)) throw new AppError(409, 'La orden ya no admite modificaciones normales.', 'ORDER_STATE_INVALID')
+  if (order.status === 'listo') throw new AppError(409, 'La orden ya fue despachada por cocina y no admite modificaciones ni cancelación.', 'ORDER_DISPATCHED')
+  if (!['pendiente', 'en_preparacion'].includes(order.status)) throw new AppError(409, 'La orden ya no admite modificaciones normales.', 'ORDER_STATE_INVALID')
   if (order.payment_status === 'pagado') throw new AppError(409, 'La orden ya está pagada; los cambios requieren un proceso de reembolso que no está disponible.', 'ORDER_PAID')
 }
 
@@ -95,13 +96,25 @@ function buildDesired(database, orderId, input) {
       recipe.forEach((snapshot) => desiredSnapshots.push({ orderItemId: itemId, itemId: snapshot.itemId, itemName: snapshot.itemName, quantity: snapshot.quantity * quantity, unit: snapshot.unit }))
     }
   })
-  const discountMinor = input.discountMinor === undefined ? orderDiscount(database, orderId) : Number(input.discountMinor)
+  const storedDiscount = orderDiscount(database, orderId)
+  let discountMinor = storedDiscount.discountMinor
+  let discountPercent = storedDiscount.discountPercent
+  if (input.discountPercent !== undefined) {
+    discountPercent = Number(input.discountPercent)
+    if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) throw new AppError(400, 'El descuento debe ser un porcentaje entre 0 y 100.', 'VALIDATION_ERROR')
+    discountMinor = Math.round(subtotalMinor * discountPercent / 100)
+  } else if (input.discountMinor !== undefined) {
+    discountPercent = null
+    discountMinor = Number(input.discountMinor)
+  } else if (discountPercent !== null && discountPercent !== undefined) {
+    discountMinor = Math.round(subtotalMinor * discountPercent / 100)
+  }
   if (!Number.isInteger(discountMinor) || discountMinor < 0 || discountMinor > subtotalMinor) throw new AppError(400, 'El descuento no puede superar el subtotal.', 'VALIDATION_ERROR')
   const existingNotes = database.prepare('SELECT notes FROM orders WHERE id = ?').get(orderId)?.notes || ''
-  return { desiredItems, desiredSnapshots, requirements: [...requirementMap(database, desiredSnapshots).values()], subtotalMinor, discountMinor, totalMinor: subtotalMinor - discountMinor, notes: String(input.notes ?? existingNotes).trim().slice(0, 500) }
+  return { desiredItems, desiredSnapshots, requirements: [...requirementMap(database, desiredSnapshots).values()], subtotalMinor, discountMinor, discountPercent, totalMinor: subtotalMinor - discountMinor, notes: String(input.notes ?? existingNotes).trim().slice(0, 500) }
 }
 
-function orderDiscount(database, orderId) { return database.prepare('SELECT discount_minor AS discountMinor FROM orders WHERE id = ?').get(orderId).discountMinor }
+function orderDiscount(database, orderId) { return database.prepare('SELECT discount_minor AS discountMinor, discount_percent AS discountPercent FROM orders WHERE id = ?').get(orderId) }
 
 function appliedConsumption(database, orderId) {
   const totals = new Map()
@@ -147,13 +160,28 @@ function applyPlan(database, order, amendmentId, plan, user) {
   plan.forEach((entry) => { const target = entry.type === 'salida' ? outgoing : incoming; target.set(entry.itemId, (target.get(entry.itemId) || 0) + entry.quantity) })
   outgoing.forEach((quantity, itemId) => {
     const item = database.prepare('SELECT id, name, base_unit AS baseUnit FROM inventory_items WHERE id = ?').get(itemId)
-    const current = stockFor(database, item)
+    const current = availableStockFor(database, item)
     if (current - quantity + (incoming.get(itemId) || 0) < 0) throw new AppError(409, `Stock insuficiente para ${item.name}.`, 'INSUFFICIENT_STOCK')
   })
+  const originalAllocations = (itemId, quantity) => {
+    const allocations = []
+    let remaining = quantity
+    database.prepare(`SELECT inventory_movement_lots.lot_id AS lotId, inventory_movement_lots.quantity
+      FROM inventory_movement_lots JOIN inventory_movements ON inventory_movements.id = inventory_movement_lots.movement_id
+      WHERE inventory_movements.order_id = ? AND inventory_movements.item_id = ? AND inventory_movements.type = 'salida'
+      ORDER BY inventory_movements.created_at, inventory_movement_lots.id`).all(order.id, itemId).forEach((row) => {
+      if (remaining <= 0) return
+      const allocated = Math.min(remaining, row.quantity); allocations.push({ lotId: row.lotId, quantity: allocated }); remaining -= allocated
+    })
+    return allocations
+  }
   plan.forEach((entry) => {
     const item = database.prepare('SELECT id, base_unit AS baseUnit FROM inventory_items WHERE id = ?').get(entry.itemId)
-    const movementId = crypto.randomUUID(); const createdAt = now(); const reason = entry.type === 'entrada' ? `Restitución de modificación de orden #${order.number}` : `Consumo adicional de modificación de orden #${order.number}`
-    database.prepare('INSERT INTO inventory_movements (id, item_id, type, quantity, unit, reason, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(movementId, item.id, entry.type, entry.quantity, item.baseUnit, reason, user.id, createdAt)
+    const createdAt = now(); const reason = entry.type === 'entrada' ? `Restitución de modificación de orden #${order.number}` : `Consumo adicional de modificación de orden #${order.number}`
+    const movement = entry.type === 'salida'
+      ? allocateConsumption(database, { ...item, name: database.prepare('SELECT name FROM inventory_items WHERE id = ?').get(item.id).name }, entry.quantity, { reason, createdBy: user.id })
+      : recordMovement(database, { item: { ...item, name: database.prepare('SELECT name FROM inventory_items WHERE id = ?').get(item.id).name }, type: 'entrada', quantity: entry.quantity, reason, createdBy: user.id, lotAllocations: order.status === 'pendiente' ? originalAllocations(item.id, entry.quantity) : [] })
+    const movementId = movement.movementId
     database.prepare('INSERT INTO order_inventory_adjustments (id, order_id, amendment_id, item_id, movement_id, type, quantity, unit, created_by, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(crypto.randomUUID(), order.id, amendmentId, item.id, movementId, entry.type, entry.quantity, item.baseUnit, user.id, reason, createdAt)
   })
 }
@@ -176,7 +204,7 @@ function details(database, orderId) {
   const status = order.cancellationReason === null || order.cancellationReason === undefined ? order.status : 'cancelado'
   const items = activeItems(database, orderId).map((item) => ({ ...item, price: item.unitPriceMinor / 100 }))
   const requirements = [...requirementMap(database, getCurrentSnapshotRows(database, orderId)).values()]
-  return { id: order.id, number: order.number, cashierId: order.cashier_id, paymentPolicy: order.payment_policy, status, paymentStatus: order.payment_status, subtotalMinor: order.subtotal_minor, discountMinor: order.discount_minor, totalMinor: order.total_minor, notes: order.notes, confirmedAt: order.confirmed_at, kitchenEntryAt: order.kitchen_entry_at, requeuedAt: order.requeued_at, consumptionApplied: order.consumption_applied, createdAt: order.created_at, updatedAt: order.updated_at, cancelledAt: order.cancelledAt, cancellationReason: order.cancellationReason, inventoryRestored: Boolean(order.inventoryRestored), items, requirements }
+  return { id: order.id, number: order.number, cashierId: order.cashier_id, paymentPolicy: order.payment_policy, status, paymentStatus: order.payment_status, subtotalMinor: order.subtotal_minor, discountMinor: order.discount_minor, discountPercent: order.discount_percent, totalMinor: order.total_minor, notes: order.notes, confirmedAt: order.confirmed_at, kitchenEntryAt: order.kitchen_entry_at, requeuedAt: order.requeued_at, consumptionApplied: order.consumption_applied, createdAt: order.created_at, updatedAt: order.updated_at, cancelledAt: order.cancelledAt, cancellationReason: order.cancellationReason, inventoryRestored: Boolean(order.inventoryRestored), items, requirements }
 }
 
 export function getOrderDetails(database, orderId) { return details(database, orderId) }
@@ -190,7 +218,7 @@ export function modifyOrder(database, orderId, input, user) {
       const current = database.prepare('SELECT id, name, base_unit AS baseUnit FROM inventory_items').all()
       desired.requirements.forEach((requirement) => { const item = current.find((candidate) => candidate.id === requirement.itemId); if (!item || stockFor(database, item) < requirement.quantity) throw new AppError(409, `Stock insuficiente para ${requirement.itemName}.`, 'INSUFFICIENT_STOCK') })
     }
-    const preparationStarted = order.status === 'en_preparacion' || order.status === 'listo'
+    const preparationStarted = order.status === 'en_preparacion'
     if (preparationStarted && input.acknowledgePreparation !== true) throw new AppError(409, 'Confirma las consecuencias del cambio porque la preparación ya comenzó.', 'PREPARATION_CONFIRMATION_REQUIRED')
     const amendmentId = crypto.randomUUID(); const createdAt = now()
     database.prepare('INSERT INTO order_amendments (id, order_id, type, reason, changed_by, previous_total_minor, new_total_minor, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(amendmentId, order.id, 'modificacion', String(input.reason || '').trim(), user.id, order.total_minor, desired.totalMinor, JSON.stringify({ previousItems: activeItems(database, orderId), nextItems: desired.desiredItems }), createdAt)
@@ -203,13 +231,8 @@ export function modifyOrder(database, orderId, input, user) {
     desired.desiredSnapshots.forEach((snapshot) => snapshotInsert.run(crypto.randomUUID(), amendmentId, orderId, snapshot.orderItemId, snapshot.itemId, snapshot.itemName, snapshot.quantity, snapshot.unit))
     let nextStatus = order.status
     const hasAdditionalConsumption = plan.some((entry) => entry.type === 'salida')
-    if (order.status === 'listo' && hasAdditionalConsumption) {
-      const capacity = database.prepare('SELECT kitchen_capacity AS capacity FROM restaurant_settings WHERE id = 1').get()?.capacity || 1
-      const active = database.prepare("SELECT COUNT(*) AS count FROM orders WHERE status = 'en_preparacion' AND id <> ? AND NOT EXISTS (SELECT 1 FROM order_cancellations WHERE order_id = orders.id)").get(order.id).count
-      nextStatus = active < capacity ? 'en_preparacion' : 'pendiente'
-    }
     const updatedAt = now()
-    database.prepare('UPDATE orders SET status = ?, subtotal_minor = ?, discount_minor = ?, total_minor = ?, notes = ?, updated_at = ?, requeued_at = CASE WHEN ? <> ? THEN ? ELSE requeued_at END WHERE id = ?').run(nextStatus, desired.subtotalMinor, desired.discountMinor, desired.totalMinor, desired.notes, updatedAt, nextStatus, order.status, updatedAt, order.id)
+    database.prepare('UPDATE orders SET status = ?, subtotal_minor = ?, discount_minor = ?, discount_percent = ?, total_minor = ?, notes = ?, updated_at = ?, requeued_at = CASE WHEN ? <> ? THEN ? ELSE requeued_at END WHERE id = ?').run(nextStatus, desired.subtotalMinor, desired.discountMinor, desired.discountPercent, desired.totalMinor, desired.notes, updatedAt, nextStatus, order.status, updatedAt, order.id)
     if (nextStatus !== order.status) database.prepare('INSERT INTO order_status_history (id, order_id, from_status, to_status, changed_by, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(crypto.randomUUID(), order.id, order.status, nextStatus, user.id, 'Orden modificada y requiere preparación adicional', updatedAt)
     return details(database, orderId)
   })
@@ -221,7 +244,7 @@ export function cancelOrder(database, orderId, input, user) {
     const order = rawOrder(database, orderId); ensureEditable(order)
     const reason = String(input.reason || '').trim()
     if (!reason) throw new AppError(400, 'Indica el motivo de cancelación.', 'CANCELLATION_REASON_REQUIRED')
-    const preparationStarted = order.status === 'en_preparacion' || order.status === 'listo'
+    const preparationStarted = order.status === 'en_preparacion'
     if (preparationStarted && input.acknowledgePreparation !== true) throw new AppError(409, 'Confirma las consecuencias de cancelar porque la preparación ya comenzó.', 'PREPARATION_CONFIRMATION_REQUIRED')
     const amendmentId = crypto.randomUUID(); const createdAt = now()
     const applied = order.consumption_applied ? appliedConsumption(database, orderId) : new Map()

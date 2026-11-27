@@ -30,7 +30,7 @@ export function buildDatabaseReportData(database) {
   const orders = database.prepare(`SELECT orders.id, orders.number,
     CASE WHEN order_cancellations.order_id IS NULL THEN orders.status ELSE 'cancelado' END AS status,
     orders.payment_status AS paymentStatus, orders.subtotal_minor AS subtotalMinor,
-    orders.discount_minor AS discountMinor, orders.total_minor AS totalMinor, orders.created_at AS createdAt,
+    orders.discount_minor AS discountMinor, orders.discount_percent AS discountPercent, orders.total_minor AS totalMinor, orders.created_at AS createdAt,
     order_cancellations.reason AS cancellationReason, order_cancellations.cancelled_at AS cancelledAt,
     COALESCE(order_cancellations.inventory_restored, 0) AS inventoryRestored
     FROM orders LEFT JOIN order_cancellations ON order_cancellations.order_id = orders.id ORDER BY orders.created_at DESC`).all()
@@ -61,7 +61,9 @@ export function buildDatabaseReportData(database) {
     inventory_movements.quantity, inventory_movements.unit, inventory_movements.reason, inventory_movements.order_id AS orderId,
     inventory_movements.purchase_presentation_name AS purchasePresentationName, inventory_movements.purchase_presentation_quantity AS purchasePresentationQuantity,
     inventory_movements.purchase_presentation_units AS purchasePresentationUnits,
-    inventory_movements.created_at AS createdAt FROM inventory_movements JOIN inventory_items ON inventory_items.id = inventory_movements.item_id
+    inventory_movements.created_at AS createdAt, inventory_lots.expiration_date AS expirationDate,
+    inventory_lots.remaining_quantity AS lotRemainingQuantity FROM inventory_movements JOIN inventory_items ON inventory_items.id = inventory_movements.item_id
+    LEFT JOIN inventory_lots ON inventory_lots.id = inventory_movements.lot_id
     ORDER BY inventory_movements.created_at DESC`).all()
 
   return {
@@ -148,6 +150,7 @@ export function createDatabaseReportPdf(database, generatedAt = new Date()) {
     { label: 'Número', value: (row) => row.number, width: 45 },
     { label: 'Estado', value: (row) => row.status, width: 70 },
     { label: 'Pago', value: (row) => row.paymentStatus, width: 55 },
+    { label: 'Descuento', value: (row) => row.discountPercent === null || row.discountPercent === undefined ? moneyText(row.discountMinor) : `${row.discountPercent}% (${moneyText(row.discountMinor)})`, width: 105 },
     { label: 'Total', value: (row) => moneyText(row.totalMinor), width: 75 },
     { label: 'Cambios / compensaciones', value: (row) => { const changes = row.amendments.map((item) => `${item.type}: ${item.reason || 'sin motivo'} (${item.changedBy})`).join(' · '); const compensations = row.adjustments.map((item) => `${item.type} ${item.quantity}${item.unit} ${item.itemName}`).join(' · '); const cancellation = row.cancellationReason ? `Cancelada: ${row.cancellationReason}${row.inventoryRestored ? ' · inventario restaurado' : ''}` : ''; return [changes, compensations ? `Compensaciones: ${compensations}` : '', cancellation].filter(Boolean).join(' · ') || 'Sin cambios' }, width: 190 },
     { label: 'Creado', value: (row) => dateText(row.createdAt), width: 76 },
@@ -170,7 +173,7 @@ export function createDatabaseReportPdf(database, generatedAt = new Date()) {
     { label: 'Artículo', value: (row) => row.itemName, width: 130 },
     { label: 'Tipo', value: (row) => row.type, width: 70 },
     { label: 'Cantidad', value: (row) => `${row.quantity} ${row.unit}`, width: 100 },
-    { label: 'Motivo', value: (row) => row.reason, width: 150 },
+    { label: 'Motivo / lote', value: (row) => `${row.reason}${row.expirationDate ? ` · vence ${row.expirationDate} · quedan ${row.lotRemainingQuantity} ${row.unit}` : ''}`, width: 150 },
     { label: 'Fecha', value: (row) => dateText(row.createdAt), width: 60 },
   ], report.movements)
 

@@ -48,3 +48,18 @@ La migración 003 agrega `count_label_singular`, `count_label_plural`, `purchase
 ## Roles operativos
 
 La carga inicial es consciente del rol: un cajero no solicita la ruta de recetas, que está reservada a administración y cocina. Administración puede crear órdenes sin turno; las órdenes guardan `shift_id = NULL`, mientras que un cajero conserva la validación de turno activo. La pantalla de Administración lista todos los roles y ofrece desactivación lógica; las sesiones asociadas se eliminan y las órdenes, pagos, recetas y movimientos históricos permanecen intactos.
+# V1.3 — decisiones operativas
+
+## Roles y Dashboard
+
+El guard de React restringe `/dashboard` a `administrador` y `cajero`. Cocina aterriza en `/cocina`, no recibe el enlace Resumen y no solicita categorías, movimientos, turnos o recursos administrativos durante el arranque. La cola y Recetas siguen disponibles con sus permisos existentes.
+
+## Descuentos
+
+`orders.discount_minor` sigue siendo la fuente monetaria histórica. `orders.discount_percent` es nullable: `NULL` significa descuento legacy monetario; un valor, incluido cero, identifica una orden creada/editada con porcentaje. El servidor valida 0–100 y calcula el importe en centavos.
+
+## Lotes y expiración
+
+Las entradas con fecha crean un lote. `remaining_quantity` se actualiza dentro de la misma operación que el movimiento y `inventory_movement_lots` permite representar una salida FEFO repartida entre varios lotes sin modificar la restricción histórica de unicidad por orden/artículo. Lotes fechados se ordenan por caducidad, luego los no fechados por recepción. La expiración genera una salida automática por la cantidad restante, con `order_id` nulo y motivo auditable; repetir el proceso no genera duplicados.
+
+Las operaciones que consumen stock usan el stock utilizable (excluye lotes vencidos), mientras el stock histórico agregado continúa disponible para auditoría. El scheduler captura errores y el middleware Express devuelve errores estructurados sin detener el proceso.

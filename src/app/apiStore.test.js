@@ -29,6 +29,30 @@ describe('store API autenticado', () => {
     expect(client.recipes).not.toHaveBeenCalled()
   })
 
+  it('no carga recursos de Dashboard ni módulos operativos ajenos para cocina', async () => {
+    const client = {
+      me: vi.fn().mockResolvedValue({ user: { id: 'u1', role: 'cocina', name: 'Cocina' } }), loadCsrf: vi.fn(),
+      settings: vi.fn().mockResolvedValue({ settings: { paymentPolicy: 'after_preparation', kitchenCapacity: 3 } }), orders: vi.fn().mockResolvedValue({ orders: [] }),
+      categories: vi.fn(), products: vi.fn().mockResolvedValue({ products: [] }), inventory: vi.fn().mockResolvedValue({ items: [] }), movements: vi.fn(), recipes: vi.fn().mockResolvedValue({ recipes: [] }), users: vi.fn(), allShifts: vi.fn(), shifts: vi.fn(), replenishments: vi.fn(), kitchenQueue: vi.fn().mockResolvedValue({ queue: { active: [], pending: [], completed: [] } }),
+    }
+    const store = createApiStore(client)
+    await store.refresh()
+    expect(store.getState().status).toBe('ready')
+    expect(client.inventory).toHaveBeenCalledOnce()
+    expect(client.products).toHaveBeenCalledOnce()
+    expect(client.categories).not.toHaveBeenCalled()
+    expect(client.movements).not.toHaveBeenCalled()
+    expect(client.kitchenQueue).toHaveBeenCalledOnce()
+  })
+
+  it('asigna identidad nueva a notificaciones repetidas', () => {
+    const store = createApiStore({})
+    store.notify('Mismo mensaje')
+    const first = store.getState().toast.id
+    store.notify('Mismo mensaje')
+    expect(store.getState().toast.id).not.toBe(first)
+  })
+
   it('expone la descarga administrativa sin refrescar ni mutar los datos', async () => {
     const result = { blob: new Blob(['pdf']), filename: 'reporte.pdf' }
     const client = { downloadDatabaseReport: vi.fn().mockResolvedValue(result) }

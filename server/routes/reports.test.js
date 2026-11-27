@@ -110,8 +110,8 @@ describe('exportación PDF de datos', () => {
     const failed = await fetch(`${baseUrl}/api/reports/database.pdf`, { headers: { cookie } })
     const health = await fetch(`${baseUrl}/api/health`)
 
-    expect(failed.status).toBe(500)
-    expect((await failed.json()).error.code).toBe('INTERNAL_ERROR')
+    expect(failed.status).toBe(409)
+    expect((await failed.json()).error.code).toBe('INVENTORY_UNIT_INVALID')
     expect(health.status).toBe(200)
     expect((await health.json()).ok).toBe(true)
   })

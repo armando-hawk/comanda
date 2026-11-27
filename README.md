@@ -48,6 +48,14 @@ Para una comprobación manual en PowerShell, inicia `npm run server`, inicia ses
 6. Cambia el estado a listo, registra un pago simulado y cierra la orden.
 7. Consulta los movimientos generados en **Inventario**.
 
+### Operación V1.3
+
+- Cocina entra directamente a **Cocina** y no puede abrir **Resumen/Dashboard**; sus datos iniciales sólo incluyen lo necesario para la cola y Recetas.
+- Los descuentos nuevos se capturan como porcentaje de 0 a 100 y se muestran junto con su equivalente monetario. Las órdenes antiguas conservan su descuento monetario en `discount_minor`.
+- Las entradas pueden tener una fecha opcional `AAAA-MM-DD`. El consumo usa FEFO: lotes fechados más próximos, después lotes sin fecha por antigüedad; los lotes vencidos no se consumen.
+- Un servicio idempotente expira lotes al iniciar Express, cada 15 minutos y antes de operaciones sensibles. Registra movimientos de salida con motivo de expiración y nunca borra movimientos históricos.
+- Una orden en estado **listo** se considera despachada: no permite modificación ni cancelación. La confirmación sigue siendo transaccional e idempotente.
+
 La aplicación usa React Router con `HashRouter` (`#/caja`, `#/cocina`, etc.) para cambiar de módulo sin recargar. El navegador conserva historial, back/forward y una ruta desconocida vuelve al dashboard.
 
 ## Arquitectura
@@ -61,6 +69,8 @@ La aplicación usa React Router con `HashRouter` (`#/caja`, `#/cocina`, etc.) pa
 - `src/services/api.js`: cliente frontend de la API Express.
 - `server/`: API, sesiones, autorización, servicios de negocio, migraciones y seed explícito.
 - `server/services/reportPdf.js`: extracción de datos SQLite y generación paginada del reporte PDF administrativo.
+- `server/services/inventoryService.js`: stock en unidad base, stock utilizable, asignación FEFO y movimientos enlazados a lotes.
+- `server/services/expirationService.js`: caducidad automática idempotente y scheduler de startup.
 - `server/db/`: SQLite, esquema versionado y acceso a datos.
 - `src/utils/`: conversiones, consumo, inventario y formato, sin dependencias de UI.
 - `src/styles/`: variables CSS, responsive layout y estados visuales.
@@ -69,17 +79,19 @@ Las páginas usan JSX controlado, formularios accesibles y componentes compartid
 
 ## Persistencia y política de inventario
 
-Los datos operativos se almacenan en SQLite detrás de la API. LocalStorage se reserva para preferencias visuales no sensibles. La confirmación de una orden valida recetas y stock dentro de una transacción, crea movimientos de salida una sola vez y conserva el snapshot de receta de la orden.
+Los datos operativos se almacenan en SQLite detrás de la API. LocalStorage se reserva para preferencias visuales no sensibles. La confirmación de una orden valida recetas y stock dentro de una transacción, crea movimientos de salida una sola vez y conserva el snapshot de receta de la orden. El error de inventario insuficiente incluye el producto, la cantidad solicitada, el máximo preparable y el insumo limitante.
 
 La confirmación de una orden calcula y agrupa los ingredientes de su receta, valida existencias y crea movimientos de salida una sola vez. Las unidades compatibles son kg/g, L/ml y pieza; no se convierten masa y volumen. Cocina sólo cambia estados. Cancelaciones y devoluciones requieren una política de auditoría para una fase posterior.
 
-### Inventario V1.2
+### Inventario V1.2/V1.3
 
 En **Inventario**, Administración puede crear o editar artículos como **Ingrediente** o **Suministro**. La familia de medición define la unidad base: `g` para peso, `ml` para volumen y `pza` para conteo. Los artículos de conteo pueden mostrar etiquetas propias, por ejemplo **rebanadas**, sin cambiar la aritmética interna.
 
 Cada artículo puede tener una presentación de compra opcional, como un saco de 25 kg, una botella de 900 ml o un paquete de 20 rebanadas. La equivalencia se valida y se guarda normalizada a la unidad base. Una entrada puede capturarse directamente en una unidad compatible o por número de presentaciones; el historial conserva el nombre, la equivalencia y las unidades recibidas. Las recetas siempre consumen cantidades reales, no presentaciones.
 
 Los controles de cantidad suben y bajan de uno en uno. El personal todavía puede escribir decimales válidos para peso y volumen; las unidades de conteo y sus presentaciones sólo aceptan enteros. Los movimientos y el stock inicial se validan en el servidor, y un fallo en el stock inicial revierte la creación completa del artículo.
+
+Las migraciones `005_v13_discounts.sql` y `006_v13_lot_allocations.sql` son aditivas. El porcentaje sólo se guarda para órdenes nuevas o editadas explícitamente; una orden legacy con `discount_percent` nulo continúa interpretándose con su importe histórico. `inventory_lots.remaining_quantity` y `inventory_movement_lots` agregan control FEFO sin reconstruir `inventory_movements`; el stock legacy sin lote se trata conservadoramente como no fechado.
 
 Administración opera como superusuario operativo: puede crear pedidos sin turno y sus órdenes conservan `shift_id` nulo; los cajeros continúan requiriendo un turno activo. Administración también puede desactivar cuentas de cajero, cocina u otro administrador sin borrar su historial; el servidor invalida las sesiones de la cuenta desactivada y protege la última cuenta administrativa activa. Cocina consulta recetas en modo lectura y caja no solicita recetas durante el inicio de sesión del cajero.
 
