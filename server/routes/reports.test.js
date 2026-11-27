@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import bcrypt from 'bcryptjs'
 import { createApp } from '../app.js'
-import { hashPassword } from '../auth/passwords.js'
 import { openDatabase } from '../db/connection.js'
 import { migrateDatabase } from '../db/migrate.js'
 import { createAuthRouter } from './auth.js'
@@ -34,7 +34,7 @@ describe('exportación PDF de datos', () => {
 
   function insertUser(id, name, email, role) {
     const now = new Date().toISOString()
-    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, name, email, hashPassword('una-clave-segura-123'), role, now, now)
+    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, name, email, bcrypt.hashSync('una-clave-segura-123', 12), role, now, now)
   }
 
   it('permite al administrador descargar un PDF generado con registros SQLite y no cambia la base', async () => {

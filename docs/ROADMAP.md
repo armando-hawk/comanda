@@ -4,7 +4,7 @@
 
 - Integración de Dashboard, Caja, Cocina, Catálogo, Inventario, Recetas y Administración con la API SQLite autenticada.
 - Migración controlada del frontend vanilla a React con `HashRouter`, contexto de aplicación y páginas protegidas por rol.
-- Login/logout con sesiones server-side, bcrypt, CSRF y navegación por rol.
+- Login/logout con sesiones server-side, Argon2id con migración progresiva de bcrypt legado, CSRF y navegación por rol.
 - Turnos autorizados por Administración, política de pago y capacidad FIFO de Cocina.
 - Movimientos de inventario idempotentes al confirmar pedidos, snapshots de receta y cierre condicionado a orden lista y pagada.
 

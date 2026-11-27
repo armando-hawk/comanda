@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import bcrypt from 'bcryptjs'
 import { createApp } from '../app.js'
 import { openDatabase } from '../db/connection.js'
 import { migrateDatabase } from '../db/migrate.js'
-import { hashPassword } from '../auth/passwords.js'
 import { createAuthRouter } from './auth.js'
 import { createInventoryRouter } from './inventory.js'
 
@@ -94,7 +94,7 @@ describe('API de inventario', () => {
     expect((await withoutCsrf.json()).error.code).toBe('CSRF_INVALID')
 
     const now = new Date().toISOString()
-    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('cashier', 'Cajero', 'cash@test.local', hashPassword('una-clave-cajero-123'), 'cajero', now, now)
+    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('cashier', 'Cajero', 'cash@test.local', bcrypt.hashSync('una-clave-cajero-123', 12), 'cajero', now, now)
     const login = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'cash@test.local', password: 'una-clave-cajero-123' }) })
     const cashierCookie = login.headers.get('set-cookie')
     const forbidden = await fetch(`${baseUrl}/api/inventory/movements`, { method: 'POST', headers: { cookie: cashierCookie, 'content-type': 'application/json' }, body: JSON.stringify({ itemId: 'protected-item', type: 'entrada', quantity: 1, unit: 'L' }) })
@@ -147,7 +147,7 @@ describe('API de inventario', () => {
     const count = database.prepare("SELECT COUNT(*) AS count FROM inventory_items WHERE name = 'Artículo de alto valor'").get().count
 
     const now = new Date().toISOString()
-    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('cashier-create', 'Cajero', 'cashier-create@test.local', hashPassword('una-clave-cajero-123'), 'cajero', now, now)
+    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('cashier-create', 'Cajero', 'cashier-create@test.local', bcrypt.hashSync('una-clave-cajero-123', 12), 'cajero', now, now)
     const login = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'cashier-create@test.local', password: 'una-clave-cajero-123' }) })
     const forbidden = await fetch(`${baseUrl}/api/inventory/items`, { method: 'POST', headers: { cookie: login.headers.get('set-cookie'), 'content-type': 'application/json' }, body: JSON.stringify({ name: 'No permitido', type: 'Ingrediente', measurementFamily: 'peso' }) })
 

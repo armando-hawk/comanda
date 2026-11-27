@@ -37,7 +37,9 @@ SQLite es la fuente autorizada de datos operativos. El navegador nunca abre el a
 
 Las páginas React consumen `src/services/api.js` a través de `src/app/apiStore.js`. La cookie de sesión es HttpOnly y las mutaciones requieren el token CSRF cargado desde el servidor; el navegador no abre SQLite ni guarda datos operativos.
 
-En desarrollo, el cliente usa `/api` relativo y Vite proxifica esa ruta hacia Express en `http://localhost:3000`. Esto mantiene login, cookies y CSRF en el mismo origen del frontend. La recuperación de contraseña se ejecuta sólo mediante `npm run admin:reset-password` y nunca recibe la contraseña como argumento.
+La autenticación centraliza hashing y verificación en `server/services/passwordService.js`. Las nuevas contraseñas usan Argon2id (`m=65536`, `t=3`, `p=1`, 32 bytes de hash y salt de 16 bytes); los hashes bcrypt existentes sólo se verifican como compatibilidad y se migran condicionalmente después de un login correcto. El servicio no trunca contraseñas: acepta de 12 a 1024 caracteres y evita migrar automáticamente credenciales bcrypt cuyo valor UTF-8 supera el límite efectivo de 72 bytes. El hash identifica el algoritmo, por lo que no se añadió una columna de algoritmo ni una migración de esquema.
+
+En desarrollo, el cliente usa `/api` relativo y Vite proxifica esa ruta hacia Express en `http://localhost:3000`. Esto mantiene login, cookies y CSRF en el mismo origen del frontend. La recuperación de contraseña se ejecuta sólo mediante `npm run admin:reset-password`, usa Argon2id, invalida las sesiones del administrador actualizado y nunca recibe la contraseña como argumento. El login limita intentos fallidos por origen en memoria para reducir la presión de verificaciones costosas; no es un sistema distribuido de bloqueo permanente.
 
 `confirmOrder` calcula el consumo con `calculateOrderConsumption`, agrupa ingredientes repetidos, valida el stock y crea salidas con `orderId`. `hasConsumptionBeenApplied` evita repetir una deducción aunque la orden se confirme más de una vez. Los estados de Cocina, el pago y el cierre no generan nuevas salidas.
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { hashPassword } from '../auth/passwords.js'
+import bcrypt from 'bcryptjs'
 import { createApp } from '../app.js'
 import { openDatabase } from '../db/connection.js'
 import { migrateDatabase } from '../db/migrate.js'
@@ -16,7 +16,7 @@ describe('API de cocina', () => {
     server = app.listen(0); await new Promise((resolve) => server.once('listening', resolve)); baseUrl = `http://127.0.0.1:${server.address().port}`
     await fetch(`${baseUrl}/api/auth/bootstrap`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Admin', email: 'admin@test.local', password: 'una-clave-segura-123' }) })
     const now = new Date().toISOString()
-    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('kitchen', 'Cocina', 'kitchen@test.local', hashPassword('una-clave-cocina-123'), 'cocina', now, now)
+    database.prepare('INSERT INTO users (id, name, email, password_hash, role_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('kitchen', 'Cocina', 'kitchen@test.local', bcrypt.hashSync('una-clave-cocina-123', 12), 'cocina', now, now)
     database.prepare('INSERT INTO categories (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('category', 'Principales', now, now)
     database.prepare('INSERT INTO products (id, category_id, name, price_minor, available, description, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('product', 'category', 'Sopa', 1000, 1, '', now)
     database.prepare('INSERT INTO orders (id, number, cashier_id, payment_policy, status, payment_status, subtotal_minor, discount_minor, total_minor, notes, consumption_applied, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('order', '1001', (database.prepare('SELECT id FROM users WHERE role_id = ?').get('administrador')).id, 'after_preparation', 'en_preparacion', 'pendiente', 1000, 0, 1000, '', 1, now, now)

@@ -6,6 +6,7 @@ Aplicación de gestión operativa para un restaurante pequeño usando React con 
 
 - Node.js 20 o superior
 - npm 10 o superior
+- `argon2` 0.45.2; en Windows se requiere una instalación de npm capaz de usar su binario precompilado o las herramientas nativas de compilación indicadas por npm.
 
 ## Instalación y ejecución
 
@@ -19,11 +20,11 @@ npm run dev
 
 En desarrollo, Vite sirve el frontend en `http://localhost:5173` y Express sirve la API en `http://localhost:3000`. Ejecuta `npm run server` y `npm run dev` en terminales separadas.
 
-La base se crea en `server/data/comanda.sqlite`, que está excluida de Git. `npm run db:init` aplica migraciones idempotentes; `npm run db:seed` sólo agrega datos iniciales cuando no existen usuarios y requiere `SEED_ADMIN_PASSWORD`. El servidor normal no ejecuta seed ni borra datos.
+La base se crea en `server/data/comanda.sqlite`, que está excluida de Git. `npm run db:init` aplica migraciones idempotentes; `npm run db:seed` sólo agrega datos iniciales cuando no existen usuarios y requiere `SEED_ADMIN_PASSWORD`. El servidor normal no ejecuta seed ni borra datos. La dependencia `argon2` usa una implementación mantenida y no implementa criptografía dentro del proyecto.
 
 Abre la URL local que muestre Vite, normalmente `http://localhost:5173`.
 
-Para recuperar la cuenta existente `admin@comanda.local` en desarrollo, ejecuta `npm run admin:reset-password` y escribe el correo, una contraseña de al menos 12 caracteres y su confirmación cuando el comando lo solicite. El comando usa el mismo `SQLITE_FILE` que el servidor, no crea usuarios duplicados y no debe ejecutarse contra una base de producción.
+Para recuperar la cuenta existente `admin@comanda.local` en desarrollo, ejecuta `npm run admin:reset-password` y escribe el correo, una contraseña de 12 a 1024 caracteres y su confirmación cuando el comando lo solicite. El comando usa el mismo `SQLITE_FILE` que el servidor, guarda Argon2id, invalida las sesiones de esa cuenta, no crea usuarios duplicados y no debe ejecutarse contra una base de producción.
 
 ```bash
 npm test       # pruebas frontend y backend
@@ -101,8 +102,10 @@ La API SQLite, autenticación, autorización y servicios transaccionales están 
 
 ## Alcance
 
-No incluye pasarelas de pago, facturación, proveedores avanzados, múltiples sucursales, PWA, modo offline, cancelaciones o devoluciones. La autenticación incluida es para el servidor local/de desarrollo y debe desplegarse detrás de HTTPS con un `SESSION_SECRET` fuerte en producción.
+No incluye pasarelas de pago, facturación, proveedores avanzados, múltiples sucursales, PWA, modo offline, cancelaciones o devoluciones. La autenticación usa Argon2id para nuevas credenciales con `memoryCost=65536 KiB`, `timeCost=3`, `parallelism=1`, `hashLength=32` y `saltLength=16`. Los hashes bcrypt existentes se verifican durante una migración progresiva y se reemplazan por Argon2id sólo después de un login correcto; una contraseña bcrypt cuya longitud UTF-8 supera 72 bytes no se migra automáticamente porque bcrypt tiene ese límite efectivo y requiere un reset explícito. Argon2id genera hashes con salt único; esto es hashing de contraseñas, no cifrado de la base de datos.
 
-Para respaldar la base local, detén el servidor y copia `server/data/comanda.sqlite` junto con sus archivos auxiliares `-wal`/`-shm` si existen. No se ejecuta una migración destructiva ni un seed automático al iniciar.
+El servidor limita los intentos fallidos de login por origen durante una ventana corta, responde con mensajes genéricos y no bloquea permanentemente cuentas. Las sesiones siguen siendo server-side en SQLite, con cookie HttpOnly/SameSite y `secure` en producción; el logout, CSRF y la autorización por rol permanecen activos. La autenticación incluida es para el servidor local/de desarrollo y debe desplegarse detrás de HTTPS con un `SESSION_SECRET` fuerte en producción.
+
+Para respaldar la base local, detén el servidor y copia `server/data/comanda.sqlite` junto con sus archivos auxiliares `-wal`/`-shm` si existen. No se ejecuta una migración destructiva ni un seed automático al iniciar. Antes de un cambio de versión, conserva una copia restaurable; volver a una versión bcrypt-only después de que existan hashes Argon2id puede requerir restaurar una base compatible o ejecutar resets explícitos, porque una versión antigua no podrá verificar esos hashes.
 
 La migración `003_inventory_item_metadata.sql` agrega etiquetas de conteo y metadatos de presentaciones con valores predeterminados compatibles. Antes de aplicarla a una base operativa, detén Express, realiza una copia consistente de `comanda.sqlite` y conserva también `comanda.sqlite-wal` y `comanda.sqlite-shm` si existen. La migración es versionada e idempotente; no reinicia, resembra ni modifica cantidades existentes.

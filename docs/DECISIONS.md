@@ -35,7 +35,7 @@ El administrador es un superusuario operativo y no necesita turno para crear ped
 
 SQLite es la base definida para esta fase. Las migraciones son idempotentes y el seed sólo se ejecuta mediante un comando explícito. El archivo de runtime y las credenciales quedan fuera de Git.
 
-La autenticación usa hashes bcrypt, sesiones server-side persistidas en SQLite, cookies HttpOnly/SameSite y autorización por rol en cada ruta protegida. La pantalla de acceso no guarda credenciales en LocalStorage.
+La autenticación usa hashes Argon2id para nuevas credenciales, verifica bcrypt sólo como compatibilidad de migración progresiva, y mantiene sesiones server-side persistidas en SQLite, cookies HttpOnly/SameSite y autorización por rol en cada ruta protegida. La pantalla de acceso no guarda credenciales en LocalStorage. Argon2id es hashing, no cifrado de SQLite.
 
 Los descuentos se almacenan en la orden para mostrar el total de caja, pero no participan en el cálculo de consumo de recetas.
 

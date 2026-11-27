@@ -3,21 +3,35 @@ import { fileURLToPath } from 'node:url'
 import readline from 'node:readline'
 import { getConfig } from '../config.js'
 import { openDatabase } from '../db/connection.js'
-import { hashPassword } from '../auth/passwords.js'
+import { assertValidPassword, hashPassword } from '../services/passwordService.js'
 
 const defaultAdminEmail = 'admin@comanda.local'
 
-export function resetAdministratorPassword(database, { email, password } = {}) {
+export function parseNonInteractiveInput(input) {
+  const [email = '', password = '', confirmation = ''] = String(input).split(/\r?\n/)
+  return { email: email.trim() || defaultAdminEmail, password, confirmation }
+}
+
+export async function resetAdministratorPassword(database, { email, password } = {}) {
   const normalizedEmail = String(email || '').trim().toLowerCase()
   if (!normalizedEmail) throw new Error('El correo del administrador es obligatorio.')
-  if (typeof password !== 'string' || password.length < 12) throw new Error('La contraseña debe tener al menos 12 caracteres.')
+  assertValidPassword(password)
 
   const user = database.prepare('SELECT id, email, role_id AS role, active FROM users WHERE lower(email) = ?').get(normalizedEmail)
   if (!user || user.role !== 'administrador' || !user.active) throw new Error('No se encontró un administrador activo con ese correo.')
 
-  const result = database.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ? AND role_id = ? AND active = 1').run(hashPassword(password), new Date().toISOString(), user.id, 'administrador')
-  if (result.changes !== 1) throw new Error('No se pudo actualizar el administrador existente.')
-  return { email: user.email, userId: user.id }
+  const nextHash = await hashPassword(password)
+  database.exec('BEGIN IMMEDIATE')
+  try {
+    const result = database.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ? AND role_id = ? AND active = 1').run(nextHash, new Date().toISOString(), user.id, 'administrador')
+    if (result.changes !== 1) throw new Error('No se pudo actualizar el administrador existente.')
+    database.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id)
+    database.exec('COMMIT')
+    return { email: user.email, userId: user.id }
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
 }
 
 function readLine(prompt) {
@@ -26,7 +40,6 @@ function readLine(prompt) {
 }
 
 function readSecret(prompt) {
-  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') return readLine(prompt)
   return new Promise((resolve, reject) => {
     let value = ''
     const cleanup = () => { process.stdin.setRawMode(false); process.stdin.pause(); process.stdin.removeListener('data', onData) }
@@ -43,16 +56,27 @@ function readSecret(prompt) {
   })
 }
 
+async function readAllStdin() {
+  let input = ''
+  for await (const chunk of process.stdin) input += String(chunk)
+  return input
+}
+
 async function runCli() {
-  const email = (await readLine(`Correo del administrador [${defaultAdminEmail}]: `)).trim() || defaultAdminEmail
-  const password = await readSecret('Nueva contraseña (12+ caracteres): ')
-  const confirmation = await readSecret('Repite la contraseña: ')
+  let email; let password; let confirmation
+  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
+    ({ email, password, confirmation } = parseNonInteractiveInput(await readAllStdin()))
+  } else {
+    email = (await readLine(`Correo del administrador [${defaultAdminEmail}]: `)).trim() || defaultAdminEmail
+    password = await readSecret('Nueva contraseña (12+ caracteres): ')
+    confirmation = await readSecret('Repite la contraseña: ')
+  }
   if (password !== confirmation) throw new Error('Las contraseñas no coinciden.')
 
   const config = getConfig()
   const database = openDatabase(config.databaseFile)
   try {
-    const result = resetAdministratorPassword(database, { email, password })
+    const result = await resetAdministratorPassword(database, { email, password })
     console.log(`Administrador actualizado: ${result.email}`)
   } finally {
     database.close()
