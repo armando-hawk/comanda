@@ -9,15 +9,27 @@ function recipeLines(database, productId) {
     WHERE recipes.product_id = ? ORDER BY recipe_ingredients.rowid`).all(productId)
 }
 
+function recipeCompleteness(database, productId) {
+  const lines = recipeLines(database, productId)
+  if (!lines.length) return { lines, complete: false, reason: 'sin_receta' }
+  const complete = lines.every((line) => {
+    const quantity = Number(line.quantity)
+    if (!line.inventoryItemId || !line.baseUnit || !Number.isFinite(quantity) || quantity <= 0) return false
+    try { const converted = convertUnit(quantity, line.unit, line.baseUnit); return Number.isFinite(converted) && converted > 0 } catch (_error) { return false }
+  })
+  return { lines, complete, reason: complete ? null : 'receta_incompleta' }
+}
+
 function incompleteAvailability(reason = 'sin_receta') {
   return { available: false, availabilityStatus: 'sin_receta', availabilityReason: reason, maxPreparable: 0, hasCompleteRecipe: false }
 }
 
 export function getProductAvailability(database, product) {
-  if (Boolean(product.archived)) return { available: false, availabilityStatus: 'archivado', availabilityReason: 'archivado', maxPreparable: 0, hasCompleteRecipe: false }
-  if (!Boolean(product.available)) return { available: false, availabilityStatus: 'deshabilitado', availabilityReason: 'manual', maxPreparable: 0, hasCompleteRecipe: false }
-  const lines = recipeLines(database, product.id)
-  if (!lines.length) return incompleteAvailability()
+  const recipe = recipeCompleteness(database, product.id)
+  if (Boolean(product.archived)) return { available: false, availabilityStatus: 'archivado', availabilityReason: 'archivado', maxPreparable: 0, hasCompleteRecipe: recipe.complete }
+  if (!Boolean(product.available)) return { available: false, availabilityStatus: 'deshabilitado', availabilityReason: 'manual', maxPreparable: 0, hasCompleteRecipe: recipe.complete }
+  if (!recipe.complete) return { available: false, availabilityStatus: 'sin_receta', availabilityReason: recipe.reason, maxPreparable: 0, hasCompleteRecipe: false }
+  const { lines } = recipe
   let maxPreparable = Infinity
   try {
     for (const line of lines) {

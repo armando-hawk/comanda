@@ -74,4 +74,13 @@ describe('inventario React', () => {
     expect(expiration).toBeDisabled()
     expect(expiration).toHaveValue('')
   })
+
+  it('inicia el stock mínimo nuevo vacío con un placeholder claro', async () => {
+    const apiClient = apiFixture({ data: { items: [] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><InventoryPage /></AppProvider></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo artículo' }))
+
+    expect(screen.getByLabelText('Stock mínimo')).toHaveValue(null)
+    expect(screen.getByLabelText('Stock mínimo')).toHaveAttribute('placeholder', '0')
+  })
 })

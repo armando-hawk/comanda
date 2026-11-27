@@ -69,7 +69,27 @@ describe('API de catálogo y disponibilidad efectiva', () => {
   it('marca no disponible un producto cuando no puede preparar ninguna unidad', async () => {
     const { cookie } = await setup({ stock: 0, minimumStock: 0 })
     const product = (await (await fetch(`${baseUrl}/api/catalog/products`, { headers: { cookie } })).json()).products[0]
-    expect(product).toMatchObject({ available: false, availabilityStatus: 'sin_stock', maxPreparable: 0 })
+    expect(product).toMatchObject({ available: false, availabilityStatus: 'sin_stock', maxPreparable: 0, hasCompleteRecipe: true })
+  })
+
+  it('conserva la receta válida al deshabilitar manualmente un producto y al volverlo a habilitar', async () => {
+    const { cookie } = await setup()
+    database.prepare('UPDATE products SET available = 0 WHERE id = ?').run('burger')
+    const disabled = (await (await fetch(`${baseUrl}/api/catalog/products`, { headers: { cookie } })).json()).products[0]
+
+    expect(disabled).toMatchObject({ available: false, manualAvailable: false, availabilityStatus: 'deshabilitado', hasCompleteRecipe: true })
+    database.prepare('UPDATE products SET available = 1 WHERE id = ?').run('burger')
+    const enabled = (await (await fetch(`${baseUrl}/api/catalog/products`, { headers: { cookie } })).json()).products[0]
+    expect(enabled).toMatchObject({ available: true, manualAvailable: true, availabilityStatus: 'disponible', hasCompleteRecipe: true })
+  })
+
+  it('identifica una receta genuinamente incompleta aunque el producto esté deshabilitado', async () => {
+    const { cookie } = await setup()
+    const now = new Date().toISOString()
+    database.prepare('INSERT INTO products (id, category_id, name, price_minor, available, description, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('incomplete', 'cat', 'Producto incompleto', 1000, 0, '', now)
+    const products = (await (await fetch(`${baseUrl}/api/catalog/products`, { headers: { cookie } })).json()).products
+
+    expect(products.find((product) => product.id === 'incomplete')).toMatchObject({ available: false, availabilityStatus: 'deshabilitado', hasCompleteRecipe: false })
   })
 
   it('archiva un producto sin borrar su fila histórica y lo excluye del catálogo activo', async () => {

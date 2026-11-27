@@ -24,4 +24,14 @@ describe('QuantityInput', () => {
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByText('piezas')).toBeInTheDocument()
   })
+
+  it('permite iniciar una cantidad vacía con el control de incremento', () => {
+    const onChange = vi.fn()
+    render(<QuantityInput value="" onChange={onChange} ariaLabel="Cantidad nueva" />)
+
+    expect(screen.getByRole('spinbutton', { name: 'Cantidad nueva' })).toHaveAttribute('placeholder', '0')
+    fireEvent.click(screen.getByRole('button', { name: 'Aumentar Cantidad nueva' }))
+
+    expect(onChange).toHaveBeenCalledWith(1)
+  })
 })

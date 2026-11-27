@@ -41,4 +41,16 @@ describe('recetas React', () => {
     expect(screen.getByText('piezas')).toBeInTheDocument()
     expect(screen.queryByText('Consumo de una orden')).not.toBeInTheDocument()
   })
+
+  it('mantiene vacío el campo de cantidad mientras se edita y valida al guardar', async () => {
+    const apiClient = apiFixture({ user: { id: 'admin', name: 'Admin', role: 'administrador' }, data: { products: [{ id: 'p1', name: 'Hamburguesa', priceMinor: 14900 }], items: [{ id: 'i1', name: 'Carne', type: 'Ingrediente', baseUnit: 'g', unit: 'g', currentStock: 1000, minimumStock: 100 }], recipes: [{ productId: 'p1', itemId: 'i1', quantity: 100, unit: 'g' }] } })
+    render(<MemoryRouter><AppProvider apiClient={apiClient}><RecipesPage /></AppProvider></MemoryRouter>)
+    const quantity = await screen.findByLabelText('Cantidad 1')
+    fireEvent.change(quantity, { target: { value: '' } })
+
+    expect(quantity).toHaveValue(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar receta' }))
+    expect(apiClient.saveRecipe).not.toHaveBeenCalled()
+    expect(screen.getByText('La cantidad debe ser mayor que cero.')).toBeInTheDocument()
+  })
 })
