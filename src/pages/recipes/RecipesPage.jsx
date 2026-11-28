@@ -6,13 +6,16 @@ import { Button, PanelHeading, QuantityInput, SectionHeader, formatQuantity } fr
 import Icon from '../../components/ui/Icon'
 
 export default function RecipesPage() {
+  // Las recetas se editan en memoria y se validan antes de enviarse al servidor.
   const { user, data, actions } = useAppContext()
   const canEdit = user?.role === 'administrador'
   const [productId, setProductId] = useState(data.products[0]?.id || '')
   const [lines, setLines] = useState([])
   const [errors, setErrors] = useState([])
 
+  // Si aún no hay producto seleccionado, se elige el primero disponible.
   useEffect(() => { if (!productId && data.products[0]?.id) setProductId(data.products[0].id) }, [data.products, productId])
+  // Cambiar de producto carga una copia editable de sus líneas actuales.
   useEffect(() => { setLines((data.recipes[productId] || []).map((line) => ({ ...line }))); setErrors([]) }, [data.recipes, productId])
 
   const product = data.products.find((item) => item.id === productId)

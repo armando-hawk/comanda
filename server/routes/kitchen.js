@@ -4,6 +4,7 @@ import { getKitchenQueue, reopenOrder, startOrder, transitionOrder } from '../se
 
 export function createKitchenRouter(database) {
   const router = Router()
+  // Cocina sólo puede consultar y cambiar los estados permitidos por su rol.
   router.get('/queue', requireRole('administrador', 'cocina'), (_request, response) => response.json({ queue: getKitchenQueue(database) }))
   router.post('/orders/:id/start', requireRole('administrador', 'cocina'), requireCsrf, (request, response, next) => { try { response.json({ order: startOrder(database, request.params.id, request.session.user) }) } catch (error) { next(error) } })
   router.post('/orders/:id/status', requireRole('administrador', 'cocina'), requireCsrf, (request, response, next) => { try { response.json({ order: transitionOrder(database, request.params.id, request.body?.status, request.session.user) }) } catch (error) { next(error) } })

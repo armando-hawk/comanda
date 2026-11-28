@@ -8,11 +8,13 @@ import { assertValidPassword, hashPassword } from '../services/passwordService.j
 const defaultAdminEmail = 'admin@comanda.local'
 
 export function parseNonInteractiveInput(input) {
+  // El modo no interactivo permite automatizar el restablecimiento sin imprimir la contraseña.
   const [email = '', password = '', confirmation = ''] = String(input).split(/\r?\n/)
   return { email: email.trim() || defaultAdminEmail, password, confirmation }
 }
 
 export async function resetAdministratorPassword(database, { email, password } = {}) {
+  // El cambio busca una cuenta administrativa activa y actualiza sólo su hash Argon2id.
   const normalizedEmail = String(email || '').trim().toLowerCase()
   if (!normalizedEmail) throw new Error('El correo del administrador es obligatorio.')
   assertValidPassword(password)

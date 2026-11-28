@@ -1,6 +1,7 @@
 import session from 'express-session'
 
 export function createSqliteSessionStore(database) {
+  // El adaptador traduce las operaciones de express-session a filas persistentes en SQLite.
   return new class SqliteSessionStore extends session.Store {
     get(sid, callback) {
       try {

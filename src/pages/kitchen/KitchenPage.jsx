@@ -8,6 +8,7 @@ function formatOrderTime(value) {
 }
 
 export default function KitchenPage() {
+  // Cocina actualiza estados visibles en tiempo real y deja que la API valide la transición.
   const { data, actions } = useAppContext()
   const queue = data.kitchen || { active: [], pending: [], completed: [] }
   const orders = [...queue.active, ...queue.pending.filter((order) => order.consumption_applied || order.consumptionApplied)]

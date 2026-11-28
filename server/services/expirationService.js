@@ -11,6 +11,7 @@ function transaction(database, callback) {
 }
 
 export function expireInventoryLots(database, referenceDate = new Date(), { timeZone = 'America/Mexico_City' } = {}) {
+  // La expiración convierte el remanente de cada lote vencido en una salida histórica.
   const cutoff = dateOnly(referenceDate, timeZone)
   return transaction(database, () => {
     const lots = database.prepare(`SELECT inventory_lots.id, inventory_lots.item_id AS itemId, inventory_lots.remaining_quantity AS remainingQuantity,
@@ -24,6 +25,7 @@ export function expireInventoryLots(database, referenceDate = new Date(), { time
 }
 
 export function startExpirationService(database, { intervalMs = 15 * 60 * 1000, timeZone = 'America/Mexico_City', logger = console } = {}) {
+  // Se ejecuta una revisión inmediata y después periódica para mantener alertas y existencias coherentes.
   const run = () => { try { expireInventoryLots(database, new Date(), { timeZone }) } catch (error) { logger.error('No se pudo actualizar la expiración de inventario.', error) } }
   run()
   const timer = setInterval(run, intervalMs)

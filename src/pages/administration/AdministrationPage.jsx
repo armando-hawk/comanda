@@ -7,6 +7,7 @@ import Icon from '../../components/ui/Icon'
 const roleLabels = { administrador: 'Administrador', cajero: 'Cajero', cocina: 'Cocina' }
 
 export default function AdministrationPage() {
+  // Administración concentra usuarios, configuración, turnos y exportación de datos.
   const { user, data, actions } = useAppContext()
   const [userForm, setUserForm] = useState({ name: '', email: '', password: '', role: 'cajero' })
   const [settings, setSettings] = useState(data.settings)

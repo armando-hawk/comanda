@@ -15,6 +15,7 @@ function recipeLabel(count) { return `${count} ingrediente${count === 1 ? '' : '
 function normalizedPrice(value) { if (value === '' || value === null || value === undefined) return null; const number = Number(value); return Number.isFinite(number) && number >= 0 ? number : null }
 
 export default function CatalogPage() {
+  // Catálogo permite administrar productos y mostrar por qué cada uno está disponible o bloqueado.
   const { user, data, actions } = useAppContext()
   const isAdministrator = user?.role === 'administrador'
   const [query, setQuery] = useState('')

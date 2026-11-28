@@ -8,6 +8,7 @@ import { getCurrentSnapshotRows, getOrderDetails, modifyOrder, cancelOrder } fro
 function timestamp() { return new Date().toISOString() }
 
 function runTransaction(database, callback) {
+  // Las operaciones de una orden y su inventario deben confirmarse o revertirse juntas.
   database.exec('BEGIN IMMEDIATE')
   try { const result = callback(); database.exec('COMMIT'); return result } catch (error) { database.exec('ROLLBACK'); throw error }
 }
@@ -28,6 +29,7 @@ function getRequirements(database, orderId) {
 }
 
 function normalizeDiscount(input, subtotalMinor) {
+  // Los importes se calculan en centavos para evitar errores de redondeo monetario.
   if (input.discountPercent === undefined || input.discountPercent === null || input.discountPercent === '') return { percent: null, minor: Math.max(0, Number(input.discountMinor) || 0) }
   const percent = Number(input.discountPercent)
   if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new AppError(400, 'El descuento debe ser un porcentaje entre 0 y 100.', 'VALIDATION_ERROR')
@@ -36,6 +38,7 @@ function normalizeDiscount(input, subtotalMinor) {
 }
 
 function ensureOrderRequirements(database, orderId) {
+  // Antes de confirmar se vuelve a comprobar el stock actual, no sólo el de creación.
   const failures = []
   getRequirements(database, orderId).forEach((requirement) => {
     const item = database.prepare('SELECT id, name, base_unit AS baseUnit FROM inventory_items WHERE id = ?').get(requirement.itemId)
@@ -48,6 +51,7 @@ function ensureOrderRequirements(database, orderId) {
 }
 
 export function createOrder(database, input, user) {
+  // La creación guarda una instantánea de receta para conservar el contexto histórico del pedido.
   return runTransaction(database, () => {
     const shift = user.role === 'administrador' ? null : database.prepare("SELECT id FROM shifts WHERE cashier_id = ? AND status = 'activo' ORDER BY starts_at DESC LIMIT 1").get(user.id)
     if (user.role !== 'administrador' && !shift) throw new AppError(409, 'No tienes un turno autorizado y activo.', 'SHIFT_REQUIRED')
@@ -80,6 +84,7 @@ export function createOrder(database, input, user) {
 }
 
 export function registerPayment(database, orderId, input, user) {
+  // El pago es idempotente: un pedido ya pagado no genera un segundo registro.
   return runTransaction(database, () => {
     const order = database.prepare(`SELECT orders.id, orders.total_minor AS totalMinor, orders.payment_status AS paymentStatus,
       order_cancellations.order_id AS cancelledOrderId
@@ -95,6 +100,7 @@ export function registerPayment(database, orderId, input, user) {
 }
 
 export function confirmOrder(database, orderId, user) {
+  // Confirmar valida pago, capacidad y stock; después aplica el consumo una sola vez.
   return runTransaction(database, () => {
     const order = database.prepare(`SELECT orders.id, orders.number, orders.status, orders.payment_policy AS paymentPolicy,
       orders.payment_status AS paymentStatus, orders.consumption_applied AS consumptionApplied,
@@ -120,6 +126,7 @@ export function confirmOrder(database, orderId, user) {
 }
 
 export function closeOrder(database, orderId, user) {
+  // El cierre sólo se permite cuando cocina terminó y el pago está registrado.
   return runTransaction(database, () => {
     const order = database.prepare(`SELECT orders.id, orders.status, orders.payment_status AS paymentStatus,
       order_cancellations.order_id AS cancelledOrderId

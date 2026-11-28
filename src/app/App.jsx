@@ -12,6 +12,7 @@ import RecipesPage from '../pages/recipes/RecipesPage'
 import AdministrationPage from '../pages/administration/AdministrationPage'
 
 function ProtectedRoute({ roles, children }) {
+  // La protección visual acompaña a la autorización del servidor y redirige según el rol.
   const { status, user } = useAppContext()
   if (status === 'loading') return <main className="access-page"><p>Cargando operación…</p></main>
   if (!user) return <Navigate to="/login" replace />
@@ -30,6 +31,7 @@ function RoleHome() {
 }
 
 export default function App({ apiClient }) {
+  // Las rutas concentran la navegación por módulo sin duplicar el contenedor de la aplicación.
   return <AppProvider apiClient={apiClient}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/acceso" element={<Navigate to="/login" replace />} />

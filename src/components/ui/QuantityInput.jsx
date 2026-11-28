@@ -5,6 +5,7 @@ function numericValue(value) {
 }
 
 export default function QuantityInput({ value, onChange, min = 0, ariaLabel = 'Cantidad', unit, placeholder = '0', required = false }) {
+  // El control conserva el valor vacío durante la edición y sólo aplica el paso al usar los botones.
   function changeBy(delta) {
     const current = numericValue(value) ?? 0
     const next = Math.max(min, current + delta)

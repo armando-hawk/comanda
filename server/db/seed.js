@@ -8,6 +8,7 @@ import { hashPassword } from '../services/passwordService.js'
 const now = () => new Date().toISOString()
 
 export async function seedDatabase(database) {
+  // Los datos iniciales sólo se insertan cuando la base está vacía y dentro de una transacción.
   const timestamp = now()
   const adminRole = database.prepare('SELECT id FROM roles WHERE id = ?').get('administrador')
   if (adminRole) return { seeded: false, reason: 'already-seeded' }

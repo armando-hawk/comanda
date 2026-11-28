@@ -4,6 +4,7 @@ import { createDatabaseReportPdf } from '../services/reportPdf.js'
 
 export function createReportsRouter(database) {
   const router = Router()
+  // El PDF se genera bajo autorización administrativa y se entrega sin guardar archivos temporales.
   router.get('/database.pdf', requireRole('administrador'), (request, response, next) => {
     try {
       const document = createDatabaseReportPdf(database)

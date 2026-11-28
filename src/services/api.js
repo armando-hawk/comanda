@@ -6,6 +6,7 @@ export class ApiError extends Error {
 }
 
 async function request(path, options = {}, retryCsrf = true) {
+  // Todas las solicitudes llevan cookies de sesión y reintentan una mutación si el token CSRF expiró.
   const method = options.method || 'GET'
   const headers = { ...(options.body ? { 'content-type': 'application/json' } : {}), ...(options.headers || {}) }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrfToken) headers['x-csrf-token'] = csrfToken
@@ -29,6 +30,7 @@ function responseFilename(response, fallback) {
 }
 
 async function download(path, fallbackFilename) {
+  // Las exportaciones se reciben como Blob para descargarse sin crear archivos en el servidor.
   const response = await fetch(`${API_BASE}${path}`, { credentials: 'include' })
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}))

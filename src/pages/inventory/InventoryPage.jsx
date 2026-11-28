@@ -18,6 +18,7 @@ function initialItemForm(item) {
 }
 
 export default function InventoryPage() {
+  // Inventario presenta unidades base, conversiones de compra, movimientos y lotes con caducidad.
   const { user, data, actions } = useAppContext()
   const isCashier = user?.role === 'cajero'
   const [query, setQuery] = useState(''); const [type, setType] = useState('Todos'); const [modal, setModal] = useState(null); const [quantity, setQuantity] = useState(''); const [reason, setReason] = useState(''); const [selectedId, setSelectedId] = useState(data.ingredients[0]?.id || '')

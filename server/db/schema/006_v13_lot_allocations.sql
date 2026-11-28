@@ -1,3 +1,4 @@
+-- Las asignaciones relacionan cada salida con los lotes consumidos mediante FEFO.
 ALTER TABLE inventory_lots ADD COLUMN remaining_quantity REAL NOT NULL DEFAULT 0;
 UPDATE inventory_lots SET remaining_quantity = quantity WHERE remaining_quantity = 0;
 

@@ -51,12 +51,14 @@ function insertInitialMovement(database, itemId, normalized, input, userId, time
 
 export function createInventoryRouter(database) {
   const router = Router()
+  // La consulta devuelve la unidad base y el stock calculado desde los movimientos reales.
   router.get('/', requireAuth, (_request, response, next) => { try { expireInventoryLots(database); const items = database.prepare(`${itemQuery()} ORDER BY updated_at DESC`).all().map((item) => serializeItem(database, item)); response.json({ items }) } catch (error) { next(error) } })
   router.get('/movements', requireAuth, (_request, response) => response.json({ movements: database.prepare(`SELECT inventory_movements.id, inventory_movements.item_id AS itemId, inventory_movements.type, inventory_movements.quantity, inventory_movements.unit, inventory_movements.reason, inventory_movements.order_id AS orderId, inventory_movements.created_at AS createdAt,
     purchase_presentation_name AS purchasePresentationName, purchase_presentation_quantity AS purchasePresentationQuantity,
     purchase_presentation_units AS purchasePresentationUnits, inventory_lots.expiration_date AS expirationDate
     FROM inventory_movements LEFT JOIN inventory_lots ON inventory_lots.id = inventory_movements.lot_id ORDER BY inventory_movements.created_at DESC LIMIT 100`).all() }))
   router.post('/items', requireRole('administrador'), requireCsrf, (request, response, next) => {
+    // El alta y su movimiento inicial se mantienen en una transacción única.
     try {
       const input = request.body || {}
       input.expirationDate = normalizeExpirationDate(input.expirationDate)
@@ -94,6 +96,7 @@ export function createInventoryRouter(database) {
     } catch (error) { next(error) }
   })
   router.post('/movements', requireRole('administrador'), requireCsrf, (request, response, next) => {
+    // Los movimientos conservan cantidades normalizadas y, si aplica, la trazabilidad del lote.
     try {
       expireInventoryLots(database)
       const { itemId, reason = '', confirmedHighValue = false } = request.body || {}

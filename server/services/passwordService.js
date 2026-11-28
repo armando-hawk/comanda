@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 
 export const PASSWORD_MIN_LENGTH = 12
 export const PASSWORD_MAX_LENGTH = 1024
+// Argon2id concentra los parámetros de seguridad en un solo lugar para altas y migraciones.
 export const ARGON2_OPTIONS = Object.freeze({
   type: argon2.argon2id,
   memoryCost: 65536,
@@ -19,6 +20,7 @@ export function assertValidPassword(password) {
 }
 
 export function identifyPasswordHash(storedHash) {
+  // Identificar el formato permite verificar credenciales antiguas sin debilitarlas.
   if (typeof storedHash !== 'string') return 'unknown'
   if (storedHash.startsWith('$argon2id$')) return 'argon2id'
   if (/^\$2[aby]\$\d{2}\$/.test(storedHash)) return 'bcrypt'
@@ -30,11 +32,13 @@ export function canUpgradeLegacyPassword(password) {
 }
 
 export async function hashPassword(password) {
+  // Las nuevas credenciales siempre se almacenan con Argon2id y sal aleatoria.
   assertValidPassword(password)
   return argon2.hash(password, ARGON2_OPTIONS)
 }
 
 export async function upgradeLegacyPassword(database, { userId, currentHash, password } = {}) {
+  // La migración de bcrypt ocurre después de una autenticación válida y sólo afecta a esa cuenta.
   if (!database || !userId || !currentHash || !canUpgradeLegacyPassword(password)) return false
   const nextHash = await hashPassword(password)
   const result = database.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ? AND active = 1 AND password_hash = ?').run(nextHash, new Date().toISOString(), userId, currentHash)
@@ -42,6 +46,7 @@ export async function upgradeLegacyPassword(database, { userId, currentHash, pas
 }
 
 export async function verifyPassword(password, storedHash) {
+  // Durante la transición se aceptan Argon2id y bcrypt, pero sólo el segundo puede actualizarse.
   const format = identifyPasswordHash(storedHash)
   if (typeof password !== 'string' || !storedHash || format === 'unknown') return { valid: false, format, canUpgrade: false }
   try {

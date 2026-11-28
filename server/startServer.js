@@ -1,4 +1,5 @@
 export function startServer({ app, port, logger = console, onStartupError = () => {} }) {
+  // La promesa distingue un arranque exitoso de un fallo de puerto y permite limpiar recursos.
   return new Promise((resolve, reject) => {
     const server = app.listen(port)
     const handleListening = () => {

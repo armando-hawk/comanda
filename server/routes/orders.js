@@ -5,6 +5,7 @@ import { expireInventoryLots } from '../services/expirationService.js'
 
 export function createOrdersRouter(database) {
   const router = Router()
+  // Las mutaciones de pedidos quedan protegidas por rol y CSRF; el servicio conserva las transacciones.
   router.get('/', requireRole('administrador', 'cajero', 'cocina'), (_request, response) => {
     const orders = database.prepare(`SELECT orders.id, orders.number, orders.cashier_id AS cashierId, orders.payment_policy AS paymentPolicy,
       CASE WHEN order_cancellations.order_id IS NULL THEN orders.status ELSE 'cancelado' END AS status,

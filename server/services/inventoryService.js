@@ -7,10 +7,12 @@ function assertBaseUnit(item) {
 }
 
 function toBase(database, item, row) {
+  // Los movimientos históricos se convierten a la unidad base real del artículo.
   try { return convertUnit(row.quantity, row.unit, item.baseUnit) } catch (error) { throw new AppError(409, `El movimiento de ${item.name || item.id} tiene unidades inválidas: ${error.message}`, 'INVENTORY_UNIT_INVALID') }
 }
 
 export function stockFor(database, item) {
+  // El stock se calcula sumando entradas y restando salidas ya normalizadas.
   assertBaseUnit(item)
   return database.prepare('SELECT quantity, unit, type FROM inventory_movements WHERE item_id = ?').all(item.id).reduce((stock, movement) => {
     const quantity = toBase(database, item, movement)
@@ -19,6 +21,7 @@ export function stockFor(database, item) {
 }
 
 export function lotBalances(database, itemId, referenceDate = null) {
+  // Los lotes se ordenan por FEFO: primero caducidad y después fecha de recepción.
   const cutoff = referenceDate || new Date().toISOString().slice(0, 10)
   return database.prepare(`SELECT id, item_id AS itemId, remaining_quantity AS remainingQuantity, expiration_date AS expirationDate, received_at AS receivedAt
     FROM inventory_lots WHERE item_id = ? AND remaining_quantity > 0 ORDER BY
@@ -35,6 +38,7 @@ function unallocatedStock(database, item) {
 }
 
 export function availableStockFor(database, item, referenceDate = null) {
+  // El stock disponible excluye lotes caducados y combina lotes con movimientos sin lote.
   assertBaseUnit(item)
   const lotStock = lotBalances(database, item.id, referenceDate).reduce((sum, lot) => sum + lot.remainingQuantity, 0)
   return Math.max(0, unallocatedStock(database, item) + lotStock)
@@ -47,6 +51,7 @@ function updateLot(database, lotId, delta) {
 }
 
 export function recordMovement(database, { item, type, quantity, reason, orderId = null, createdBy = null, lotAllocations = [] }) {
+  // Cada movimiento conserva el historial y relaciona, cuando corresponde, sus lotes afectados.
   assertBaseUnit(item)
   if (!Number.isFinite(quantity) || quantity <= 0) throw new AppError(400, 'La cantidad del movimiento debe ser mayor que cero.', 'VALIDATION_ERROR')
   const movementId = crypto.randomUUID()
@@ -62,6 +67,7 @@ export function recordMovement(database, { item, type, quantity, reason, orderId
 }
 
 export function allocateConsumption(database, item, quantity, options = {}) {
+  // El consumo se asigna por FEFO y se registra como una salida indivisible.
   assertBaseUnit(item)
   const requested = Number(quantity)
   const available = availableStockFor(database, item, options.referenceDate)

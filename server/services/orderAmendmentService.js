@@ -7,6 +7,7 @@ function now() { return new Date().toISOString() }
 function transaction(database, callback) { database.exec('BEGIN IMMEDIATE'); try { const result = callback(); database.exec('COMMIT'); return result } catch (error) { database.exec('ROLLBACK'); throw error } }
 
 export function getCurrentSnapshotRows(database, orderId) {
+  // Las modificaciones parten de la última instantánea válida, no de la receta actual.
   const latest = database.prepare("SELECT id FROM order_amendments WHERE order_id = ? AND type = 'modificacion' ORDER BY created_at DESC, rowid DESC LIMIT 1").get(orderId)
   if (latest) return database.prepare('SELECT order_item_id AS orderItemId, item_id AS itemId, item_name AS itemName, quantity, unit FROM order_amendment_snapshots WHERE amendment_id = ? ORDER BY rowid').all(latest.id)
   return database.prepare(`SELECT snapshots.order_item_id AS orderItemId, snapshots.item_id AS itemId, snapshots.item_name AS itemName, snapshots.quantity, snapshots.unit
@@ -156,6 +157,7 @@ function reconciliationPlan(database, orderId, desiredRequirements, { automaticR
 }
 
 function applyPlan(database, order, amendmentId, plan, user) {
+  // El plan compensa consumos y nuevas necesidades sin borrar movimientos históricos.
   const outgoing = new Map()
   const incoming = new Map()
   plan.forEach((entry) => { const target = entry.type === 'salida' ? outgoing : incoming; target.set(entry.itemId, (target.get(entry.itemId) || 0) + entry.quantity) })
@@ -211,6 +213,7 @@ function details(database, orderId) {
 export function getOrderDetails(database, orderId) { return details(database, orderId) }
 
 export function modifyOrder(database, orderId, input, user) {
+  // Las modificaciones se aplican dentro de una transacción para mantener pedido e inventario alineados.
   return transaction(database, () => {
     ensureActor(database, user)
     const order = rawOrder(database, orderId); ensureEditable(order)
@@ -240,6 +243,7 @@ export function modifyOrder(database, orderId, input, user) {
 }
 
 export function cancelOrder(database, orderId, input, user) {
+  // La cancelación registra el motivo y restaura inventario sólo una vez cuando corresponde.
   return transaction(database, () => {
     ensureActor(database, user)
     const order = rawOrder(database, orderId); ensureEditable(order)

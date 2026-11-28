@@ -15,6 +15,7 @@ function discountLabel(order) {
 }
 
 export default function CashierPage() {
+  // Caja gestiona carrito, pagos y cambios de pedido mediante acciones transaccionales de la API.
   const { user, data, actions } = useAppContext()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('Todas')

@@ -5,11 +5,13 @@ import { createApiStore } from './apiStore'
 const AppContext = createContext(null)
 
 export function AppProvider({ children, apiClient = api }) {
+  // El store externo centraliza sesión y datos operativos para que las páginas compartan estado.
   const store = useMemo(() => createApiStore(apiClient), [apiClient])
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
   const started = useRef(false)
 
   useEffect(() => {
+    // La carga inicial se ejecuta una sola vez por instancia del proveedor.
     if (!started.current) {
       started.current = true
       store.refresh()

@@ -13,6 +13,7 @@ function productSummary(order) {
 }
 
 export default function DashboardPage() {
+  // El resumen combina actividad, stock bajo y alertas sin duplicar reglas del backend.
   const { data, user } = useAppContext()
   const low = getLowStockItems(data.ingredients, data.movements)
   const stock = getStockByItem(data.ingredients, data.movements)

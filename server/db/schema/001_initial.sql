@@ -1,3 +1,4 @@
+-- Identidad, sesiones y configuración global de la operación.
 CREATE TABLE IF NOT EXISTS roles (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE
@@ -47,6 +48,7 @@ CREATE TABLE IF NOT EXISTS products (
   updated_at TEXT NOT NULL
 );
 
+-- Catálogo e inventario conservan unidades base y cantidades físicas.
 CREATE TABLE IF NOT EXISTS inventory_items (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -82,6 +84,7 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
   UNIQUE(order_id, item_id, type)
 );
 
+-- Recetas y pedidos guardan instantáneas para conservar el contexto histórico.
 CREATE TABLE IF NOT EXISTS recipes (
   id TEXT PRIMARY KEY,
   product_id TEXT NOT NULL UNIQUE REFERENCES products(id),
@@ -146,6 +149,7 @@ CREATE TABLE IF NOT EXISTS order_recipe_snapshots (
   unit TEXT NOT NULL
 );
 
+-- Los pagos y cambios de estado forman la trazabilidad de cada pedido.
 CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY,
   order_id TEXT NOT NULL REFERENCES orders(id),

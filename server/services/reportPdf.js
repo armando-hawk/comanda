@@ -12,6 +12,7 @@ const moneyText = (minor) => new Intl.NumberFormat('es-MX', { style: 'currency',
 const inventoryUnitLabel = (row, quantity, unit = row.baseUnit) => unit === 'pza' ? (Math.abs(Number(quantity)) === 1 ? (row.countLabelSingular || 'pieza') : (row.countLabelPlural || 'piezas')) : unit
 
 export function buildDatabaseReportData(database) {
+  // El reporte reúne datos de lectura y calcula stock con la misma regla del inventario operativo.
   const users = database.prepare(`SELECT users.id, users.name, roles.name AS role, users.active, users.created_at AS createdAt
     FROM users JOIN roles ON roles.id = users.role_id ORDER BY users.created_at ASC`).all().map((user) => ({ ...user, active: Boolean(user.active) }))
   const catalog = database.prepare(`SELECT products.id, products.name, categories.name AS category, products.price_minor AS priceMinor,
@@ -80,6 +81,7 @@ export function buildDatabaseReportData(database) {
 }
 
 function drawTable(document, columns, rows) {
+  // La tabla controla saltos de página para mantener legible la exportación completa.
   const widths = columns.map((column) => column.width || CONTENT_WIDTH / columns.length)
   const drawHeader = () => {
     const headerY = document.y
@@ -114,6 +116,7 @@ function drawSection(document, title, columns, rows) {
 }
 
 export function createDatabaseReportPdf(database, generatedAt = new Date()) {
+  // La generación se realiza en memoria para descargar un informe sin crear archivos operativos.
   const report = buildDatabaseReportData(database)
   const document = new PDFDocument({ size: 'A4', margin: MARGIN, bufferPages: true, info: { Title: 'COMANDA — Reporte de datos del restaurante', Author: 'COMANDA' } })
   document.font('Helvetica').fillColor('#111827')

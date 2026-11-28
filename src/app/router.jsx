@@ -4,6 +4,7 @@ export const roleLandingRoutes = {
   cocina: '/cocina',
 }
 
+// Cada rol tiene una pantalla inicial y un título estable para la navegación.
 export const routeForRole = (role) => roleLandingRoutes[role] || '/login'
 
 const titles = {

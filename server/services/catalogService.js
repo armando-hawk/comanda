@@ -10,6 +10,7 @@ function recipeLines(database, productId) {
 }
 
 function recipeCompleteness(database, productId) {
+  // Una receta sólo es completa si todos sus insumos existen y sus unidades son compatibles.
   const lines = recipeLines(database, productId)
   if (!lines.length) return { lines, complete: false, reason: 'sin_receta' }
   const complete = lines.every((line) => {
@@ -25,6 +26,7 @@ function incompleteAvailability(reason = 'sin_receta') {
 }
 
 export function getProductAvailability(database, product) {
+  // La disponibilidad combina control manual, receta válida y cantidad preparable según stock.
   const recipe = recipeCompleteness(database, product.id)
   if (Boolean(product.archived)) return { available: false, availabilityStatus: 'archivado', availabilityReason: 'archivado', maxPreparable: 0, hasCompleteRecipe: recipe.complete }
   if (!Boolean(product.available)) return { available: false, availabilityStatus: 'deshabilitado', availabilityReason: 'manual', maxPreparable: 0, hasCompleteRecipe: recipe.complete }
@@ -50,6 +52,7 @@ export function getProductAvailability(database, product) {
 }
 
 function serializeProduct(database, product) {
+  // El catálogo expone razones legibles para que caja no dependa de reglas internas.
   const availability = getProductAvailability(database, product)
   return {
     id: product.id,

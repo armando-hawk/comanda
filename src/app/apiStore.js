@@ -13,6 +13,7 @@ function normalizeKitchenQueue(queue = {}) {
 }
 
 export function createApiStore(apiClient = api) {
+  // El store adapta respuestas de la API al modelo que consumen los módulos React.
   let state = { status: 'loading', user: null, data: emptyData(), toast: null }
   const listeners = new Set()
   const emit = () => listeners.forEach((listener) => listener(state))
@@ -28,6 +29,7 @@ export function createApiStore(apiClient = api) {
     const next = emptyData(); next.categoryRecords = categories.categories; next.categories = categories.categories.map((category) => category.name); next.products = products.products.map((product) => ({ ...product, price: product.priceMinor / 100 })); next.ingredients = inventory.items.map((item) => ({ ...item, unit: item.baseUnit, stock: item.currentStock, minStock: item.minimumStock })); next.movements = movements.movements; next.recipes = normalizeRecipes(recipes.recipes); next.recipesLoaded = role !== 'cajero'; next.settings = settings.settings; next.orders = normalizeOrders(orders.orders); return next
   }
   const refresh = async () => {
+    // Se consulta primero la sesión; sólo una sesión válida puede cargar datos operativos.
     try {
       const session = await apiClient.me()
       if (!session.user) { state = { status: 'unauthenticated', user: null, data: emptyData(), toast: null }; emit(); return state }

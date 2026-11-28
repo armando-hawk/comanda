@@ -11,6 +11,7 @@ function validateCredentialForWrite(password) {
 }
 
 function createLoginLimiter({ windowMs = 60_000, maxAttempts = 10 } = {}) {
+  // Limita intentos por IP en memoria para frenar ataques repetidos sin persistir secretos.
   const attempts = new Map()
   return {
     allow(key) {
@@ -27,6 +28,7 @@ function createLoginLimiter({ windowMs = 60_000, maxAttempts = 10 } = {}) {
 }
 
 export function createAuthRouter(database, { loginRateLimit } = {}) {
+  // Estas rutas gestionan el ciclo completo: CSRF, inicio, migración de hash y cierre de sesión.
   const router = Router()
   const limiter = createLoginLimiter(loginRateLimit)
   router.get('/csrf', (request, response) => { if (!request.session.csrfToken) request.session.csrfToken = crypto.randomBytes(24).toString('hex'); response.json({ csrfToken: request.session.csrfToken }) })
@@ -55,6 +57,7 @@ export function createAuthRouter(database, { loginRateLimit } = {}) {
         : { valid: false, format: 'unknown', canUpgrade: false }
       if (!user || !verification.valid) throw new AppError(401, 'Correo o contraseña incorrectos.', 'INVALID_CREDENTIALS')
       limiter.clear(limitKey)
+      // La cuenta se migra de bcrypt a Argon2id sólo después de verificar la contraseña.
       if (verification.format === 'bcrypt' && verification.canUpgrade) {
         try { await upgradeLegacyPassword(database, { userId: user.id, currentHash: user.password_hash, password }) } catch (_error) { /* conserva el bcrypt si la actualización no puede completarse */ }
       }
