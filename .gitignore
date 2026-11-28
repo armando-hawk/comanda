@@ -1,8 +1,55 @@
+# Dependencias
 node_modules/
+
+# Compilaciones
 dist/
+dist-ssr/
+
+# Variables de entorno
 .env
 .env.*
+!.env.example
+
+# Bases de datos locales
 *.sqlite
-*.sqlite-shm
 *.sqlite-wal
-server/data/
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Copias de seguridad
+backups/
+*.bak
+
+# Registros
+*.log
+logs/
+
+# Pruebas y cobertura
+coverage/
+playwright-report/
+test-results/
+
+# Archivos temporales
+.tmp/
+.tmp-*/
+temp/
+listado.txt
+
+# Cache
+.cache/
+.vite/
+
+# Configuraciones locales del editor
+.vscode/
+.idea/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+Desktop.ini
